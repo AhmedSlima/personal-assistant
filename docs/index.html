@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal AI Assistant for WhatsApp: free LLM router and coding agent | Ahmed Slima</title>
+<meta name="description" content="Open-source personal AI assistant for WhatsApp by Ahmed Slima. A coding agent that builds systems, a free LLM router (Gemini, Groq, Qwen, GLM, Hermes) and Arabic support. Paid models optional.">
+<meta name="author" content="Ahmed Slima">
+<link rel="canonical" href="https://ahmedslima.github.io/personal-assistant/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Personal AI Assistant for WhatsApp, built on free LLMs">
+<meta property="og:description" content="Open-source WhatsApp AI assistant with a coding agent and a free LLM router. By Ahmed Slima.">
+<meta property="og:url" content="https://ahmedslima.github.io/personal-assistant/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareSourceCode","name":"Personal AI Assistant for WhatsApp","description":"Open-source personal AI assistant for WhatsApp with a coding agent and a free LLM router.","codeRepository":"https://github.com/AhmedSlima/personal-assistant","programmingLanguage":"Python","url":"https://ahmedslima.github.io/personal-assistant/","author":{"@type":"Person","name":"Ahmed Slima","url":"https://github.com/AhmedSlima"},"keywords":"personal AI assistant, WhatsApp AI assistant, Arabic AI assistant, free LLM router, AI coding agent"}
+</script>
+<style>
+:root{--bg:#0b1020;--card:#141b34;--fg:#e8ecf8;--muted:#9aa6c7;--accent:#5eead4}
+*{box-sizing:border-box}body{margin:0;font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg)}
+main{max-width:860px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:2.2rem;line-height:1.2;margin:0 0 12px}h2{margin:44px 0 12px;font-size:1.4rem}
+p.lead{color:var(--muted);font-size:1.15rem}
+a{color:var(--accent)}.btn{display:inline-block;margin:16px 12px 0 0;padding:12px 20px;border-radius:10px;background:var(--accent);color:#04201c;font-weight:700;text-decoration:none}
+.btn.alt{background:transparent;border:1px solid var(--accent);color:var(--accent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.card{background:var(--card);border-radius:12px;padding:16px 18px}.card h3{margin:0 0 6px;font-size:1.05rem}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid #26305a;vertical-align:top}
+.ar{direction:rtl;text-align:right;background:var(--card);border-radius:12px;padding:16px 18px}
+footer{margin-top:48px;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Personal AI Assistant for WhatsApp</h1>
+<p class="lead">An open-source personal AI assistant you message on WhatsApp. It builds software for you and runs on free LLM APIs, with a router that switches models when one hits its limit.</p>
+<a class="btn" href="https://github.com/AhmedSlima/personal-assistant">View on GitHub</a>
+<a class="btn alt" href="https://github.com/AhmedSlima">About Ahmed Slima</a>
+</header>
+
+<h2>What it does</h2>
+<div class="grid">
+<div class="card"><h3>WhatsApp AI assistant</h3><p>Receives your messages through the official Meta WhatsApp Cloud API. Only numbers on your allowlist get answers.</p></div>
+<div class="card"><h3>AI coding agent</h3><p>Plans a system, writes the files, runs tests and fixes errors. Each user has a separate project folder.</p></div>
+<div class="card"><h3>Free LLM router</h3><p>One OpenAI-compatible client for many providers. On a rate limit or server error it tries the next model.</p></div>
+<div class="card"><h3>Paid models later</h3><p>Paid providers are in the config but off by default. Turn them on with one setting when you have a budget.</p></div>
+</div>
+
+<h2>Free model providers in the router</h2>
+<table>
+<tr><th>Provider</th><th>Examples</th></tr>
+<tr><td>Google Gemini (AI Studio)</td><td>Gemini Flash models on the free tier</td></tr>
+<tr><td>Groq</td><td>Qwen 3.8 27B, gpt-oss-120b</td></tr>
+<tr><td>NVIDIA NIM</td><td>Kimi, Nemotron (free trial endpoint)</td></tr>
+<tr><td>Z.ai</td><td>GLM-4.7-Flash</td></tr>
+<tr><td>OpenRouter free models</td><td>Hermes 3 405B by Nous Research</td></tr>
+<tr><td>Alibaba Qwen</td><td>New-user free quota, then pay as you go</td></tr>
+</table>
+<p>Free limits are set by each provider and can change. Model names change often, so check <code>providers/providers.json</code> in the repo.</p>
+
+<h2>Status</h2>
+<p>Version 1, built and tested locally. WhatsApp connection and hosting are being set up. Not built yet: voice notes, browser voice chat, pushing finished projects to GitHub, phone calls. Running generated code is off by default.</p>
+
+<h2>Arabic AI assistant</h2>
+<div class="ar" lang="ar"><p>مساعد شخصي بالذكاء الاصطناعي على واتساب. بيكتب كود ويبني أنظمة، وبيشتغل على نماذج مجانية (Gemini وGroq وQwen وGLM وHermes) مع راوتر بيبدّل بين النماذج لو واحد وصل للحد الأقصى. من تطوير أحمد سليمة.</p></div>
+
+<h2>Built by</h2>
+<p><a href="https://github.com/AhmedSlima">Ahmed Slima</a>, computer engineering student in Egypt. Source code, issues and pull requests are on <a href="https://github.com/AhmedSlima/personal-assistant">GitHub</a>.</p>
+
+<footer>Keywords: personal AI assistant, WhatsApp AI assistant, Arabic AI assistant, free LLM router, AI coding agent, Ahmed Slima.</footer>
+</main>
+</body>
+</html>

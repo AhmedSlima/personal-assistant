@@ -37,6 +37,12 @@ def handle(sender, text):
         send(sender, f"Error: {type(e).__name__}")
 
 
+@app.get("/")
+@app.get("/health")
+def health():
+    return {"ok": True}
+
+
 @app.get("/webhook")
 def verify(request: Request):
     q = request.query_params
