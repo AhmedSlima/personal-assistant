@@ -1,0 +1,133 @@
+{
+  "_note": "Model IDs change often. Verify against each provider's model list before relying on them (run: python -m app.cli models). Order = preference within a role. tier 'paid' providers stay off unless ALLOW_PAID=1.",
+  "providers": [
+    {
+      "name": "gemini",
+      "tier": "free",
+      "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "key_env": "GEMINI_API_KEY",
+      "models": {
+        "code": [
+          "gemini-3.8-flash"
+        ],
+        "chat": [
+          "gemini-3.8-flash"
+        ]
+      }
+    },
+    {
+      "name": "nvidia",
+      "tier": "free",
+      "base_url": "https://integrate.api.nvidia.com/v1",
+      "key_env": "NVIDIA_API_KEY",
+      "models": {
+        "code": [
+          "moonshotai/kimi-k3.1-pro",
+          "nvidia/nemotron-3-ultra-550b-a55b"
+        ],
+        "chat": [
+          "nvidia/nemotron-3.5-super-vl-120b-a12b"
+        ]
+      }
+    },
+    {
+      "name": "groq",
+      "tier": "free",
+      "base_url": "https://api.groq.com/openai/v1",
+      "key_env": "GROQ_API_KEY",
+      "models": {
+        "code": [
+          "qwen/qwen3.8-27b",
+          "openai/gpt-oss-120b"
+        ],
+        "chat": [
+          "openai/gpt-oss-120b"
+        ]
+      }
+    },
+    {
+      "name": "zai",
+      "tier": "free",
+      "base_url": "https://api.z.ai/api/paas/v4",
+      "key_env": "ZAI_API_KEY",
+      "models": {
+        "code": [
+          "glm-4.7-flash"
+        ],
+        "chat": [
+          "glm-4.7-flash"
+        ]
+      }
+    },
+    {
+      "name": "openrouter",
+      "tier": "free",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_env": "OPENROUTER_API_KEY",
+      "models": {
+        "code": [
+          "openrouter/free"
+        ],
+        "chat": [
+          "openrouter/free"
+        ]
+      }
+    },
+    {
+      "name": "openrouter-hermes",
+      "tier": "free",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_env": "OPENROUTER_API_KEY",
+      "models": {
+        "code": [
+          "nousresearch/hermes-3-llama-3.1-405b:free"
+        ],
+        "chat": [
+          "nousresearch/hermes-3-llama-3.1-405b:free"
+        ]
+      }
+    },
+    {
+      "name": "qwen-alibaba",
+      "tier": "free",
+      "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      "key_env": "DASHSCOPE_API_KEY",
+      "models": {
+        "code": [
+          "qwen3-coder-plus"
+        ],
+        "chat": [
+          "qwen-plus"
+        ]
+      }
+    },
+    {
+      "name": "deepseek",
+      "tier": "paid",
+      "base_url": "https://api.deepseek.com",
+      "key_env": "DEEPSEEK_API_KEY",
+      "models": {
+        "code": [
+          "deepseek-v4-pro"
+        ],
+        "chat": [
+          "deepseek-flash"
+        ]
+      }
+    },
+    {
+      "name": "anthropic-via-openrouter",
+      "tier": "paid",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_env": "OPENROUTER_API_KEY",
+      "models": {
+        "code": [
+          "anthropic/claude-sonnet-latest"
+        ],
+        "chat": [
+          "anthropic/claude-sonnet-latest"
+        ]
+      }
+    }
+  ]
+}
