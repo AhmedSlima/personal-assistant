@@ -8,9 +8,11 @@
       "key_env": "GEMINI_API_KEY",
       "models": {
         "code": [
-          "gemini-3.8-flash"
+          "gemini-3.8-flash",
+          "gemini-3.5-flash"
         ],
         "chat": [
+          "gemini-3.5-flash",
           "gemini-3.8-flash"
         ]
       }

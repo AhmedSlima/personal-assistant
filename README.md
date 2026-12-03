@@ -1,4 +1,4 @@
-# Personal assistant (private)
+# Personal assistant
 
 WhatsApp coding/system-building agent with a free-model router.
 
