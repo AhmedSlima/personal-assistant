@@ -333,6 +333,46 @@ ROLE_NAMES = ["Software Architect", "Security Engineer", "Backend", "Frontend", 
 CANDIDATES = []   # three suggested hires, generated once per server run
 
 
+class MeetingIn(_BM):
+    topic: str
+    a: str
+    b: str
+
+
+@api.post("/kortex/meeting")
+def kortex_meeting(body: MeetingIn):
+    """Two staff members answer each other on a topic, then the CEO decides."""
+    topic = (body.topic or "").strip()[:400]
+    a, b = (body.a or "").strip().lower(), (body.b or "").strip().lower()
+    if not topic:
+        raise HTTPException(400, "topic required")
+    if a not in STAFF or b not in STAFF or a == b:
+        raise HTTPException(400, "pick two different staff members")
+    turns = []
+    try:
+        first = model.chat([{"role": "system", "content": AGENT.format(name=STAFF[a]["name"], role=STAFF[a]["role"])},
+                            {"role": "user", "content": f"Office meeting about: {topic}\nGive your position in at most 80 words."}],
+                           role="chat")
+        said_a = (first["message"].get("content") or "").strip()[:800]
+        turns.append({"name": STAFF[a]["name"], "role": STAFF[a]["role"], "text": said_a})
+        second = model.chat([{"role": "system", "content": AGENT.format(name=STAFF[b]["name"], role=STAFF[b]["role"])},
+                             {"role": "user", "content": f"Office meeting about: {topic}\n{STAFF[a]['name']} said: {said_a}\n"
+                                                         "Reply to him in at most 80 words: agree, disagree or add a concrete point."}],
+                            role="chat")
+        said_b = (second["message"].get("content") or "").strip()[:800]
+        turns.append({"name": STAFF[b]["name"], "role": STAFF[b]["role"], "text": said_b})
+        third = model.chat([{"role": "system", "content": SYNTH.format(master=MASTER["name"])},
+                            {"role": "user", "content": f"Topic: {topic}\n{STAFF[a]['name']}: {said_a}\n"
+                                                        f"{STAFF[b]['name']}: {said_b}\nDecide in at most 60 words."}],
+                           role="chat")
+        summary = (third["message"].get("content") or "").strip()[:600]
+    except AllProvidersFailed as e:
+        raise HTTPException(503, f"all free providers failed: {e}")
+    TASKS.append({"id": len(TASKS) + 1, "agent": a, "name": "اجتماع", "task": topic,
+                  "status": "done", "output": summary[:600], "at": time.strftime("%H:%M")})
+    return {"topic": topic, "turns": turns, "summary": summary, "by": MASTER["name"]}
+
+
 @api.get("/kortex/promotions")
 def kortex_promotions():
     """Who is close to a promotion: three finished tasks per level."""
