@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jarvis Office - your AI company</title>
-<meta name="description" content="An AI office: a mastermind plans the work, named staff in real rooms do it, with tools and short-term memory. Free models only.">
+<title>Kortex - your AI company</title>
+<meta name="description" content="Kortex, an AI office: a mastermind plans the work, named staff in real rooms do it, with tools and short-term memory. Free models only.">
 <style>
   :root { --bg:#0a0f1e; --floor:#0e1526; --room:#121b31; --line:#22304f; --text:#e8ecf8; --dim:#8ea0c8;
           --ok:#3ddc97; --work:#ffc857; --bad:#ff6b6b; --accent:#5b8cff; --gold:#e8c56a; }
@@ -54,15 +54,15 @@
 </head>
 <body>
 <header>
-  <h1>Jarvis Office</h1>
-  <span class="sub">mastermind + staff with tools and memory &middot; free models only</span>
+  <h1>Kortex</h1>
+  <span class="sub">your AI company &middot; mastermind + staff, tools and memory &middot; free models only</span>
 </header>
 
 <main>
   <section class="panel">
     <h2>Front desk</h2>
     <div id="log">
-      <div class="msg jarvis"><div class="who">Nour</div>أهلاً. اضغط المايك واتكلم أو اكتب، وأنا هوزّع الشغل على الفريق في الأوض.</div>
+      <div class="msg jarvis"><div class="who">Omar</div>أهلاً. اضغط المايك واتكلم أو اكتب، وأنا هوزّع الشغل على الفريق في الأوض.</div>
     </div>
     <div class="controls">
       <button id="mic" title="اضغط واتكلم">🎙️</button>
@@ -84,10 +84,10 @@
 <script>
 const API = "https://personal-assistant-6oby.onrender.com";
 const ROOMS = [
-  {key:"master",    room:"Strategy Room",   name:"Nour",   role:"Mastermind", emoji:"🧠"},
-  {key:"research",  room:"Research Lab",    name:"Mira",   role:"Research",   emoji:"🔎"},
-  {key:"engineering", room:"Engineering Bay", name:"Kareem", role:"Engineering", emoji:"🛠️"},
-  {key:"review",    room:"Review Desk",     name:"Salma",  role:"Review",     emoji:"🧐"},
+  {key:"master",    room:"Strategy Room",   name:"Omar",   role:"Mastermind", emoji:"🧠"},
+  {key:"research",  room:"Research Lab",    name:"Youssef", role:"Research",   emoji:"🔎"},
+  {key:"engineering", room:"Engineering Bay", name:"Karim",  role:"Engineering", emoji:"🛠️"},
+  {key:"review",    room:"Review Desk",     name:"Tarek",  role:"Review",     emoji:"🧐"},
 ];
 const log = document.getElementById("log");
 const office = document.getElementById("office");
@@ -123,7 +123,7 @@ drawOffice();
 function bubble(text, who) {
   const d = document.createElement("div");
   d.className = "msg " + (who === "you" ? "me" : "jarvis");
-  const w = document.createElement("div"); w.className = "who"; w.textContent = who === "you" ? "You" : "Nour";
+  const w = document.createElement("div"); w.className = "who"; w.textContent = who === "you" ? "You" : "Omar";
   const b = document.createElement("div"); b.textContent = text;
   d.appendChild(w); d.appendChild(b); log.appendChild(d); log.scrollTop = log.scrollHeight;
 }
