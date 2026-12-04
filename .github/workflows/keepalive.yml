@@ -1,0 +1,17 @@
+name: keep-alive
+
+# Render's free web services spin down after ~15 minutes without traffic.
+# A GitHub Actions schedule is free for public repositories, so this pings
+# the health endpoint every 10 minutes and the instance stays awake.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: curl -fsS --max-time 60 https://personal-assistant-6oby.onrender.com/health
