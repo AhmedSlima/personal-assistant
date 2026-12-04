@@ -123,7 +123,8 @@
 const API = "https://personal-assistant-6oby.onrender.com";
 const ROOMS = [
   {key:"master",       room:"CEO Office",        name:"Omar",   role:"CEO",         emoji:"🧠"},
-  {key:"architecture", room:"Architecture Room", name:"Youssef", role:"Architect",  emoji:"📐"},
+  {key:"architect",    room:"Architecture Room", name:"Youssef", role:"Software Architect", emoji:"📐"},
+  {key:"security",     room:"Security Lab",      name:"Bassem", role:"Security Engineer",  emoji:"🛡️"},
   {key:"backend",      room:"Backend Bay",       name:"Karim",  role:"Backend",     emoji:"🛠️"},
   {key:"frontend",     room:"Frontend Studio",   name:"Ziad",   role:"Frontend",    emoji:"🎨"},
   {key:"review",       room:"Review Desk",       name:"Tarek",  role:"QA & Review", emoji:"🧐"},
@@ -141,7 +142,7 @@ if (!session) { session = Math.random().toString(36).slice(2) + Date.now().toStr
 
 const floor = document.getElementById("floor");
 const detail = document.getElementById("detail");
-const POS = { master:[170,30], architecture:[10,120], backend:[170,120], frontend:[330,120], review:[90,215], devops:[250,215] };
+const POS = { master:[170,25], architect:[10,105], security:[170,105], backend:[330,105], frontend:[10,195], review:[170,195], devops:[330,195] };
 const cards = {}; const STATE = {};
 function drawOffice() {
   floor.innerHTML = "";
@@ -201,7 +202,7 @@ function section(name) {
   }
   if (name === "hire") {
     detail.innerHTML = '<div class="row"><input id="hname" placeholder="اسم الموظف"><select id="hrole">' +
-      ["Architect","Backend","Frontend","QA & Review","DevOps"].map(r => '<option>' + r + '</option>').join("") +
+      ["Software Architect","Security Engineer","Backend","Frontend","QA & Review","DevOps"].map(r => '<option>' + r + '</option>').join("") +
       '</select><button id="hgo" class="primary">وظّف</button></div><div id="hout" class="muted"></div>';
     document.getElementById("hgo").onclick = async () => {
       const name = document.getElementById("hname").value.trim(), role = document.getElementById("hrole").value;
