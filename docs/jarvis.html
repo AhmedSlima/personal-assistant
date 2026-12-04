@@ -99,6 +99,7 @@
   <button data-sec="promotions">⭐ ترقيات</button>
   <button data-sec="meetings">🗣️ اجتماعات</button>
   <button data-sec="skills">🧰 المهارات</button>
+  <button data-sec="run">🧪 كود</button>
   <button data-sec="howto">❓ إزاي تستخدم</button>
   <button id="theme">🌙 ليل</button>
 </nav>
@@ -231,6 +232,8 @@ function section(name) {
         if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
         setCard(agent, d.result.status === "done" ? "done" : "failed", task, d.result.output);
         out.innerHTML = "<b>" + d.result.name + ":</b> " + (d.result.output || "").slice(0, 400);
+        downloadBtn("task-" + agent + ".md", "# " + task + "\n\n" + (d.result.output || ""), "نزّل نتيجة المهمة")
+          .then(h => { out.innerHTML += "<br>" + h; });
         STATE_ALL = d.state;
       } catch (e) { out.textContent = "شبكة: " + e.message; }
     };
@@ -290,6 +293,35 @@ function section(name) {
         " <span class='muted'>(" + t.status + ")</span>").join("<br>");
     return;
   }
+  if (name === "run") {
+    detail.innerHTML = '<div class="muted">اكتب كود بايثون قصير وشغّله على السيرفر. حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح.</div>' +
+      '<textarea id="rcode" rows="7" style="width:100%;margin:8px 0;font-family:ui-monospace,monospace;direction:ltr;text-align:left" placeholder="print(2+2)"></textarea>' +
+      '<div class="row"><button id="rgo" class="primary">شغّل الكود</button></div>' +
+      '<div id="rout" class="muted" style="margin-top:8px"></div>';
+    document.getElementById("rgo").onclick = async () => {
+      const code = document.getElementById("rcode").value;
+      const out = document.getElementById("rout");
+      out.textContent = "بيشتغل...";
+      try {
+        const r = await fetch(API + "/kortex/run", {method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({code, session_id: session})});
+        const d = await r.json();
+        if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
+        const esc = t => String(t).replace(/[<>&]/g, c => ({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+        out.innerHTML = "<pre style='white-space:pre-wrap;direction:ltr;text-align:left'>" +
+          (d.ok ? "OK (" + d.seconds + "s)\n" : "STOPPED (" + d.seconds + "s)\n") + esc(d.output || "(no output)") + "</pre>";
+        if (d.download) {
+          const a = document.createElement("a");
+          a.href = API + d.download.path; a.target = "_blank"; a.rel = "noopener"; a.className = "primary";
+          a.style.cssText = "display:inline-block;padding:4px 10px;border-radius:8px;text-decoration:none;margin-top:6px";
+          a.textContent = "⬇️ نزّل الملفات (" + ((d.files || []).join(", ") || "zip") + ")";
+          out.appendChild(a);
+        }
+        loadState();
+      } catch (e) { out.textContent = "شبكة: " + e.message; }
+    };
+    return;
+  }
   if (name === "howto") {
     detail.innerHTML =
       "<b>إزاي تستخدم كود إلا ربع</b><br>" +
@@ -305,9 +337,13 @@ function section(name) {
       "• 3 موظفين كحد أقصى في الطلب الواحد.<br>" +
       "• الذاكرة: آخر 3 تبادلات فقط لكل جلسة.<br>" +
       "• سجل المهام: آخر 20 مهمة، وكل مهمة بتتحفظ في السجل بأول 600 حرف من نتيجتها.<br><br>" +
-      "<b>اللي الفريق بيعمله</b>: يكتب كود ونصوص وخطط ومراجعات، ويقرأ صفحة ويب، ويحسب.<br>" +
-      "<b>اللي مش بيعمله</b>: مش بينفّذ كود، مش بيعمل ملفات للتحميل، ومش بيرفع على GitHub، ومش بيفتح المتصفح. " +
-      "مفيش تنفيذ كود على السيرفر خالص.";
+      "<b>اللي الفريق بيعمله</b>: يكتب كود ونصوص وخطط ومراجعات، ويقرأ صفحة ويب (نص الصفحة، من غير JavaScript)، ويحسب.<br>" +
+      "• <b>تشغيل كود</b> (تاب 🧪 كود): بينفّذ بايثون قصير على السيرفر — حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح، والكود مش شايف أي أسرار.<br>" +
+      "• <b>ملفات للتحميل</b>: كل نتيجة مهمة وكل رد فيه زرار «⬇️ نزّل»، والملفات بتفضل ساعة على السيرفر.<br><br>" +
+      "<b>اللي لسه مش شغال</b><br>" +
+      "• الرفع على GitHub: مستني التوكن، مش متفعّل.<br>" +
+      "• المتصفح: مفيش متصفح كامل (headless) على خطة 512 ميجا، فالفريق بيقرا نص الصفحة بس، ومش بيشوف مواقع فيها JavaScript كتير ولا مشاريعك الخاصة.<br>" +
+      "• عشان كده أي سؤال عن مشروعك بالتحديد لازم تحط فيه الكود أو التفاصيل معاك في الرسالة.";
     return;
   }
   if (name === "promotions") {
@@ -406,6 +442,22 @@ function setCard(key, state, task, out) {
   STATE[key] = {state: state, task: task !== undefined ? task : (STATE[key]||{}).task, out: out !== undefined ? out : (STATE[key]||{}).out};
 }
 
+async function saveFile(name, content) {
+  try {
+    const r = await fetch(API + "/kortex/savefile", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({name, content, session_id: session})});
+    const d = await r.json();
+    if (!r.ok) return null;
+    return API + d.path;
+  } catch (e) { return null; }
+}
+async function downloadBtn(name, content, label) {
+  const url = await saveFile(name, content);
+  if (!url) return "<span class='muted'>مش قادر أجهّز الملف دلوقتي</span>";
+  return '<a class="primary" style="display:inline-block;padding:4px 10px;border-radius:8px;text-decoration:none" href="' +
+    url + '" target="_blank" rel="noopener">⬇️ ' + (label || "نزّل الملف") + '</a>';
+}
+
 async function ask(message) {
   bubble(message, "you");
   Object.keys(cards).forEach(k => { if (k !== "master") setCard(k, "idle", "at desk", ""); });
@@ -441,7 +493,13 @@ async function ask(message) {
         }
       }
     }
-    if (reply) { bubble(reply, "jarvis"); speak(reply); }
+    if (reply) {
+      bubble(reply, "jarvis"); speak(reply);
+      const holder = document.createElement("div"); holder.className = "msg jarvis";
+      holder.innerHTML = "<span class='muted'>ملف؟</span>";
+      log.appendChild(holder);
+      downloadBtn("answer.md", reply, "نزّل الإجابة كملف").then(h => { holder.innerHTML = h; });
+    }
     else statusEl.textContent = "No answer came back. Try again.";
   } catch (e) {
     statusEl.textContent = "Network error: " + e.message;
