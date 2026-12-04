@@ -10,6 +10,7 @@ import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import store
 from .agent import run_task
 from .jarvis import api as jarvis_api
 from .router import AllProvidersFailed, Router
@@ -103,7 +104,7 @@ async def log_requests(request: Request, call_next):
 @app.get("/")
 @app.get("/health")
 def health():
-    return {"ok": True}
+    return {"ok": True, "db": store.enabled()}
 
 
 @app.get("/webhook")
