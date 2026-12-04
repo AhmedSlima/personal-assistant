@@ -1,6 +1,7 @@
 """WhatsApp Cloud API webhook (Meta official). Owner-only by phone allowlist."""
 import hashlib
 import hmac
+import json
 import logging
 import os
 from collections import deque
@@ -21,6 +22,11 @@ WABA = os.environ.get("WA_BUSINESS_ACCOUNT_ID", "")
 RECENT = deque(maxlen=50)  # last requests, so a delivery problem shows up without a log dashboard
 
 
+def note(msg):
+    """Uvicorn resets logging config on startup, so print straight to stdout."""
+    print(msg, flush=True)
+
+
 def allowed(number):
     return number in [n.strip() for n in os.environ.get("OWNER_NUMBERS", "").split(",") if n.strip()]
 
@@ -32,26 +38,27 @@ def send(to, text):
         r = httpx.post(url, headers={"Authorization": "Bearer " + os.environ["WA_ACCESS_TOKEN"]},
                        json=body, timeout=30)
     except Exception as e:  # network failure: log it instead of losing the reply silently
-        log.error("send to ...%s raised %s: %s", to[-4:], type(e).__name__, e)
+        note(f"send to ...{to[-4:]} raised {type(e).__name__}: {e}")
         return None
     if r.status_code == 200:
-        log.info("send to ...%s ok", to[-4:])
+        note(f"send to ...{to[-4:]} ok")
     else:
-        log.error("send to ...%s failed: %s %s", to[-4:], r.status_code, r.text[:300])
+        note(f"send to ...{to[-4:]} failed: {r.status_code} {r.text[:400]}")
     return r
 
 
 def handle(sender, text):
     if text.strip() in ("/models", "models"):
-        rows = [f"{r['provider']} ({r['tier']}): {'on' if r['enabled'] else 'off'}" for r in router.status()] 
+        rows = [f"{r['provider']} ({r['tier']}): {'on' if r['enabled'] else 'off'}" for r in router.status()]
         return send(sender, "\n".join(rows))
     try:
         r = run_task(sender, "default", text, router=router)
         send(sender, f"{r['summary']}\n\nmodels: {', '.join(r['models'])}")
     except AllProvidersFailed as e:
+        note(f"handle ...{sender[-4:]} all providers failed: {e}")
         send(sender, "All free models are rate limited right now, try again in a few minutes.\n" + str(e)[:300])
     except Exception as e:
-        log.error("handle failed for ...%s: %s: %s", sender[-4:], type(e).__name__, e)
+        note(f"handle ...{sender[-4:]} failed: {type(e).__name__}: {e}")
         send(sender, f"Error: {type(e).__name__}")
 
 
@@ -61,7 +68,7 @@ async def log_requests(request: Request, call_next):
     sig = "signed" if request.headers.get("x-hub-signature-256") else "unsigned"
     RECENT.append({"method": request.method, "path": request.url.path,
                    "status": response.status_code, "sig": sig})
-    log.info("%s %s %s %s", request.method, request.url.path, response.status_code, sig)
+    note(f"{request.method} {request.url.path} {response.status_code} {sig}")
     return response
 
 
@@ -86,15 +93,34 @@ async def incoming(request: Request, bg: BackgroundTasks):
     sig = request.headers.get("x-hub-signature-256", "")
     good = "sha256=" + hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     if not secret or not hmac.compare_digest(sig, good):
-        log.warning("webhook signature rejected")
+        note("webhook: signature rejected")
         raise HTTPException(403)
-    for entry in (await request.json()).get("entry", []):
-        for ch in entry.get("changes", []):
-            for m in ch.get("value", {}).get("messages", []):
-                log.info("webhook message type=%s from ...%s allowed=%s",
-                         m.get("type"), str(m.get("from", ""))[-4:], allowed(m.get("from", "")))
-                if m.get("type") == "text" and allowed(m["from"]):  # everyone else is ignored
-                    bg.add_task(handle, m["from"], m["text"]["body"])
+    try:
+        payload = json.loads(raw or b"{}")
+    except Exception:
+        note("webhook: body was not JSON")
+        return {"ok": True}
+    for entry in payload.get("entry") or []:
+        for ch in entry.get("changes") or []:
+            value = ch.get("value") or {}
+            msgs = value.get("messages") or []
+            if not msgs:
+                note(f"webhook: field={ch.get('field')} no messages, value keys={list(value)[:8]}")
+                continue
+            for m in msgs:
+                sender = m.get("from")
+                mtype = m.get("type")
+                note(f"webhook: message type={mtype} from={str(sender or '')[-4:]} keys={list(m)[:10]}")
+                if not sender:
+                    note("webhook: message without a sender, skipped")
+                    continue
+                if mtype == "text" and (m.get("text") or {}).get("body"):
+                    if allowed(sender):
+                        bg.add_task(handle, sender, m["text"]["body"])
+                    else:
+                        note(f"webhook: sender ...{sender[-4:]} is not an owner number")
+                elif allowed(sender):
+                    bg.add_task(send, sender, "I can only handle text messages for now.")
     return {"ok": True}
 
 
@@ -130,5 +156,5 @@ def admin_subscribe(key: str = ""):
     out["subscribe"] = {"status": sub.status_code, "body": sub.text[:400]}
     check = httpx.get(f"{GRAPH}/{waba}/subscribed_apps", headers=headers, timeout=30)
     out["subscribed_apps"] = {"status": check.status_code, "body": check.text[:800]}
-    log.info("admin subscribe waba=%s subscribe=%s list=%s", waba, sub.status_code, check.status_code)
+    note(f"admin subscribe waba={waba} subscribe={sub.status_code} list={check.status_code}")
     return out
