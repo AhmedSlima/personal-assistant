@@ -8,14 +8,25 @@ from collections import deque
 
 import httpx
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 
 from .agent import run_task
+from .jarvis import api as jarvis_api
 from .router import AllProvidersFailed, Router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("assistant")
 
 app = FastAPI()
+
+# The Jarvis page is served by GitHub Pages, so the browser calls this service cross-origin.
+app.add_middleware(CORSMiddleware,
+                   allow_origins=["https://ahmedslima.github.io",
+                                  "http://localhost:8000", "http://127.0.0.1:8000"],
+                   allow_methods=["GET", "POST", "OPTIONS"],
+                   allow_headers=["*"])
+app.include_router(jarvis_api)
+
 router = Router()
 GRAPH = "https://graph.facebook.com/v21.0"  # verify the current Graph API version in Meta docs
 WABA = os.environ.get("WA_BUSINESS_ACCOUNT_ID", "")
