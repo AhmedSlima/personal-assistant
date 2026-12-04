@@ -51,7 +51,7 @@
   #menu { display:flex; gap:8px; flex-wrap:wrap; padding:10px 14px 0; max-width:1180px; margin:0 auto; }
   #menu button { font-size:13px; padding:8px 11px; border-radius:10px; background:#111a2e; }
   #menu button.on { border-color:var(--accent); color:#fff; }
-  #stage { position:relative; height:360px; border-radius:12px; overflow:hidden;
+  #stage { position:relative; height:380px; border-radius:12px; overflow:hidden;
            background:radial-gradient(120% 90% at 50% 10%, #1b2745 0%, #0d1424 70%); }
   body.night #stage { background:radial-gradient(120% 90% at 50% 10%, #131a30 0%, #070b15 70%); }
   #floor { position:absolute; left:50%; top:52%; width:520px; height:340px;
@@ -61,17 +61,18 @@
              linear-gradient(0deg, rgba(91,140,255,.10) 1px, transparent 1px) 0 0/60px 60px,
              linear-gradient(180deg,#16203a,#0f1728);
            border:1px solid #26365c; border-radius:14px; }
-  .desk { position:absolute; width:118px; height:74px; border-radius:9px; background:#1c2a4c;
+  .desk { position:absolute; width:96px; height:62px; border-radius:9px; background:#1c2a4c;
           border:1px solid #31436c; box-shadow:0 10px 0 #0b1120, 0 14px 24px rgba(0,0,0,.45); cursor:pointer; }
   .desk.working { border-color:var(--work); box-shadow:0 10px 0 #0b1120, 0 0 0 2px rgba(255,200,87,.35); }
   .desk.done { border-color:var(--ok); }
   .desk.failed { border-color:var(--bad); }
-  .desk .screen { position:absolute; left:50%; top:10px; width:44px; height:26px; margin-left:-22px;
+  .desk .screen { position:absolute; left:50%; top:8px; width:36px; height:22px; margin-left:-18px;
                   background:#0b1222; border:1px solid #2c3c63; border-radius:3px; }
   .desk.working .screen { background:#2a2416; border-color:var(--work); }
-  .desk .seat { position:absolute; left:50%; bottom:-16px; width:26px; height:26px; margin-left:-13px;
+  .desk .seat { position:absolute; left:50%; bottom:-13px; width:22px; height:22px; margin-left:-11px;
                 border-radius:50%; background:#22304f; border:1px solid #31436c; display:grid; place-items:center; font-size:14px; }
-  .desk .plate { position:absolute; left:-10px; right:-10px; top:-26px; text-align:center; font-size:11px; color:#cfd8ee; }
+  .desk .plate { position:absolute; left:-18px; right:-18px; top:-22px; text-align:center; font-size:10px; color:#cfd8ee;
+                 white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; }
   #detail { margin-top:10px; font-size:13px; color:#c6d2ea; min-height:44px; border:1px solid var(--line);
             border-radius:10px; padding:8px 10px; background:#0d1524; }
   #detail b { color:#fff; }
@@ -142,7 +143,8 @@ if (!session) { session = Math.random().toString(36).slice(2) + Date.now().toStr
 
 const floor = document.getElementById("floor");
 const detail = document.getElementById("detail");
-const POS = { master:[170,25], architect:[10,105], security:[170,105], backend:[330,105], frontend:[10,195], review:[170,195], devops:[330,195] };
+const spot = i => i === 0 ? [212,20] : [20 + ((i-1) % 3) * 172, 118 + Math.floor((i-1) / 3) * 108];
+const POS = { master:spot(0), architect:spot(1), security:spot(2), backend:spot(3), frontend:spot(4), review:spot(5), devops:spot(6) };
 const cards = {}; const STATE = {};
 function drawOffice() {
   floor.innerHTML = "";
@@ -241,7 +243,7 @@ function buildFromState(st) {
   const all = [{key:"master", room:st.master.room || "CEO Office", name:st.master.name, role:st.master.role, emoji:st.master.emoji}]
     .concat(st.staff.map(x => ({key:x.key, room:x.room, name:x.name, role:x.role, emoji:x.emoji})));
   ROOMS.length = 0; all.forEach(r => ROOMS.push(r));
-  const spots = [[170,40],[20,150],[300,150],[170,250],[60,40],[240,40],[60,250],[240,250]];
+  const spots = Array.from({length: 12}, (_, i) => spot(i));
   Object.keys(cards).forEach(k => delete cards[k]);
   floor.innerHTML = "";
   all.forEach((r, i) => {
