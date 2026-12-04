@@ -27,6 +27,8 @@ class Router:
         self.cooldown = {}   # (provider, model) -> monotonic time when usable again
         self.dead = set()    # (provider, model) with bad key or unknown model
         self.stats = {}      # (provider, model) -> {"ok": n, "fail": n}
+        self.extra = {}      # provider name -> free model ids found at runtime
+        self._extra_at = -1e9
 
     def _allowed(self, p):
         if not self.env.get(p["key_env"]):
@@ -34,6 +36,7 @@ class Router:
         return p["tier"] == "free" or self.env.get("ALLOW_PAID") == "1"
 
     def candidates(self, role):
+        self._discover()
         out = []
         for p in self.cfg:
             if not self._allowed(p):
@@ -43,9 +46,46 @@ class Router:
                 if k in self.dead or self.cooldown.get(k, 0) > self.clock():
                     continue
                 out.append((p, m))
+        if self.extra:
+            for p in self.cfg:
+                for m in self.extra.get(p["name"], []):
+                    k = (p["name"], m)
+                    if k in self.dead or self.cooldown.get(k, 0) > self.clock():
+                        continue
+                    if not any(k == (pp["name"], mm) for pp, mm in out):
+                        out.append((p, m))
         # free providers first, paid only after (config order otherwise preserved)
         out.sort(key=lambda pm: pm[0]["tier"] != "free")
         return out
+
+    def _discover(self):
+        """Ask each provider with a discovery flag which models it offers, so a busy model is not the end."""
+        now = self.clock()
+        if now - self._extra_at < 600:
+            return
+        self._extra_at = now
+        for p in self.cfg:
+            if not p.get("discover") or not self._allowed(p):
+                continue
+            try:
+                with httpx.Client(transport=self.transport, timeout=12) as c:
+                    r = c.get(p["base_url"].rstrip("/") + "/models",
+                              headers={"Authorization": "Bearer " + self.env[p["key_env"]]})
+                if r.status_code != 200:
+                    continue
+                ids = []
+                for m in (r.json() or {}).get("data", []):
+                    mid = str(m.get("id") or "")
+                    price = m.get("pricing") or {}
+                    free = (mid.endswith(":free") or p.get("all_free")
+                            or str(price.get("prompt")) in ("0", "0.0", "None"))
+                    if mid and free and mid not in ids:
+                        ids.append(mid)
+                ids.sort(key=len)
+                if ids:
+                    self.extra[p["name"]] = ids[:5]
+            except Exception:
+                continue
 
     def status(self):
         rows = []
@@ -60,6 +100,19 @@ class Router:
 
     def chat(self, messages, role="code", tools=None, timeout=90, **extra):
         errors = []
+        for attempt in range(3):
+            done, rate_limited = self._attempt(messages, role, tools, timeout, extra, errors)
+            if done is not None:
+                return done
+            if not rate_limited or attempt == 2:
+                break
+            # every model was busy: let the cooldowns go and try once more
+            self.cooldown.clear()
+            time.sleep(0.6 * (attempt + 1))
+        raise AllProvidersFailed("; ".join(errors[-6:]) or "no provider enabled (set at least one API key)")
+
+    def _attempt(self, messages, role, tools, timeout, extra, errors):
+        rate_limited = False
         for p, model in self.candidates(role):
             k = (p["name"], model)
             body = {"model": model, "messages": messages, **extra}
@@ -83,14 +136,15 @@ class Router:
                     errors.append(f"{k}: bad response shape")
                     continue
                 self._mark(k, True)
-                return {"provider": p["name"], "model": model, "message": msg}
+                return {"provider": p["name"], "model": model, "message": msg}, rate_limited
             self._mark(k, False)
             errors.append(f"{k}: HTTP {r.status_code}")
             if r.status_code == 429:
+                rate_limited = True
                 wait = r.headers.get("retry-after", "")
                 self.cooldown[k] = self.clock() + (float(wait) if wait.replace(".", "", 1).isdigit() else 60)
             elif r.status_code in (401, 403, 404):
                 self.dead.add(k)  # bad key / unknown model: stop retrying until restart
             else:
                 self.cooldown[k] = self.clock() + 30
-        raise AllProvidersFailed("; ".join(errors) or "no provider enabled (set at least one API key)")
+        return None, rate_limited
