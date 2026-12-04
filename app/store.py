@@ -13,6 +13,7 @@ URL = (os.getenv("SUPABASE_URL") or "").strip().rstrip("/")
 KEY = (os.getenv("SUPABASE_SECRET_KEY") or "").strip()
 TABLE = "ceo_state"
 ROW = 1
+LAST_ERROR = ""   # last failure, so the app can say what went wrong without leaking the key
 
 
 def enabled():
@@ -42,7 +43,8 @@ def load():
         if isinstance(rows, list) and rows:
             data = rows[0].get("data")
             return data if isinstance(data, dict) else None
-    except Exception:
+    except Exception as e:  # noqa: BLE001
+        globals()["LAST_ERROR"] = f"load: {type(e).__name__}: {e}"[:300]
         return None
     return None
 
@@ -54,6 +56,8 @@ def save(data):
     try:
         _call("POST", TABLE, {"id": ROW, "data": data},
               {"Prefer": "resolution=merge-duplicates,return=minimal"})
+        globals()["LAST_ERROR"] = ""
         return True
-    except Exception:
+    except Exception as e:  # noqa: BLE001
+        globals()["LAST_ERROR"] = f"save: {type(e).__name__}: {e}"[:300]
         return False
