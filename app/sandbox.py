@@ -84,16 +84,16 @@ for (const mod of ["net", "tls", "dns", "http", "https", "dgram"]) {
 '''
 
 
-def _limits(no_as=False):  # runs in the child before exec
-    if not no_as:
+def _limits(light=False):  # runs in the child before exec
+    if not light:   # node reserves a huge address space and needs its own threads
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+        try:
+            resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
+        except Exception:
+            pass
     resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT, TIMEOUT + 1))
-    resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+    resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
     resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_CAP, FILE_CAP))
-    try:
-        resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
-    except Exception:
-        pass
 
 
 def _unshare_ok():
