@@ -454,6 +454,13 @@ def _state():
     }
 
 
+@api.get("/kortex/dbcheck")
+def kortex_dbcheck():
+    """Save the office now and say plainly whether the database took it."""
+    ok = _persist()
+    return {"enabled": store.enabled(), "save_ok": ok, "error": store.LAST_ERROR}
+
+
 @api.get("/kortex/state")
 def kortex_state():
     """Everything the page needs: who works here and what the office has done."""
