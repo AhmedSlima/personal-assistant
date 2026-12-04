@@ -316,6 +316,30 @@ from pydantic import BaseModel as _BM  # noqa: E402
 TASKS = []      # newest last: {id, agent, name, task, status, output, at}
 STAFF_ORDER = ["master", "research", "engineering", "review"]
 
+# The office is kept in Supabase (free plan) so a restart does not wipe the team.
+from . import store  # noqa: E402
+
+
+def _persist():
+    """Write the team and the task log. Silent when the database is not set up."""
+    return store.save({
+        "staff": {k: {"name": v.get("name"), "role": v.get("role"), "room": v.get("room"),
+                      "emoji": v.get("emoji"), "done": v.get("done", 0)} for k, v in STAFF.items()},
+        "tasks": TASKS[-20:],
+    })
+
+
+_saved = store.load()
+if _saved:
+    for _k, _v in (_saved.get("staff") or {}).items():
+        if isinstance(_v, dict) and _v.get("name"):
+            STAFF[_k] = {"name": str(_v["name"])[:20], "role": str(_v.get("role") or "Research")[:20],
+                         "room": str(_v.get("room") or "")[:24],
+                         "emoji": str(_v.get("emoji") or "\U0001F9D1"),
+                         "done": int(_v.get("done") or 0)}
+    if isinstance(_saved.get("tasks"), list):
+        TASKS.extend(_saved["tasks"][-20:])
+
 
 class HireIn(_BM):
     name: str
@@ -370,6 +394,7 @@ def kortex_meeting(body: MeetingIn):
         raise HTTPException(503, f"all free providers failed: {e}")
     TASKS.append({"id": len(TASKS) + 1, "agent": a, "name": "اجتماع", "task": topic,
                   "status": "done", "output": summary[:600], "at": time.strftime("%H:%M")})
+    _persist()
     return {"topic": topic, "turns": turns, "summary": summary, "by": MASTER["name"]}
 
 
@@ -425,6 +450,7 @@ def _state():
         "master": MASTER,
         "staff": [dict(v, key=k, level=_level(v.get("done", 0)), done=v.get("done", 0)) for k, v in STAFF.items()],
         "tasks": TASKS[-20:],
+        "saved": store.enabled(),
     }
 
 
@@ -446,6 +472,7 @@ def kortex_hire(body: HireIn):
     STAFF[key] = {"name": name, "role": (body.role or "Research").strip()[:20],
                   "room": (body.room or f"{body.role} Desk").strip()[:24],
                   "emoji": body.emoji or "\U0001F9D1"}
+    _persist()
     return _state()
 
 
@@ -465,4 +492,5 @@ def kortex_task(body: TaskIn):
     TASKS.append({"id": len(TASKS) + 1, "agent": key, "name": STAFF[key]["name"],
                   "task": task, "status": out["status"], "output": out["output"][:600],
                   "at": time.strftime("%H:%M"), "level": _level(STAFF[key].get("done", 0))})
+    _persist()
     return {"result": out, "state": _state()}
