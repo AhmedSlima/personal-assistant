@@ -1,4 +1,4 @@
-"""Kortex: an office of AI staff. A mastermind plans, staff members do the work, tools help.
+"""كود إلا ربع (Code Illa Rob3): an office of AI staff. A CEO plans, staff members do the work, tools help.
 
 Free models only: every call goes through the same Router as the WhatsApp assistant, so it
 uses whichever free provider has a key and skips paid tiers unless ALLOW_PAID=1.
@@ -37,7 +37,8 @@ STAFF = {
 MASTER = {"name": "Omar", "role": "CEO", "room": "CEO Office", "emoji": "\U0001F9E0"}
 
 PLANNER = (
-    "You are {master}, the CEO of Kortex, a small software company staffed by AI engineers. The user "
+    "You are {master}, the CEO of كود إلا ربع (Code Illa Rob3), a small software company staffed by AI "
+    "engineers. The user "
     "talks to you by voice, so keep your own words short. Split the request into at most {n} subtasks "
     "and assign each to one staff member: architecture (designs the structure, data model and build "
     "plan), security (threat model, auth, secrets, input validation, vulnerability review), backend "
@@ -52,7 +53,7 @@ PLANNER = (
 )
 
 AGENT = (
-    "You are {name}, the {role} staff member in a small AI office. Do only the task you are given, "
+    "You are {name}, the {role} at كود إلا ربع (Code Illa Rob3), a small software company. Do only the task you are given, "
     "concretely and briefly, and answer in the same language the user used. "
     "Never claim you ran code, opened a browser or used tools beyond the tool result given to you."
 )
