@@ -503,7 +503,14 @@ def kortex_task(body: TaskIn):
 # --- running code, and handing back the files it wrote -------------------------
 class RunIn(_BM):
     code: str
+    language: str = "python"
     session_id: str = "anon"
+
+
+@api.get("/kortex/langs")
+def kortex_langs():
+    """Which languages can run right now, and where each one runs."""
+    return {"languages": sandbox.languages()}
 
 
 @api.post("/kortex/run")
@@ -514,10 +521,11 @@ def kortex_run(body: RunIn):
     if not _rate_ok(body.session_id or "anon"):
         raise HTTPException(429, "too many requests this hour, try again later")
     try:
-        result = sandbox.run_python(body.code)
+        result = sandbox.run_code(body.language, body.code)
     except ValueError as e:
         raise HTTPException(400, str(e))
-    TASKS.append({"id": len(TASKS) + 1, "agent": "backend", "name": "تشغيل كود",
+    TASKS.append({"id": len(TASKS) + 1, "agent": "backend",
+                  "name": "تشغيل كود " + str(body.language or "python"),
                   "task": (body.code or "").strip()[:120],
                   "status": "done" if result["ok"] else "failed",
                   "output": result["output"][:600], "at": time.strftime("%H:%M")})
