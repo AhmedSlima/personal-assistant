@@ -83,7 +83,7 @@
 <body>
 <header>
   <h1>Kortex</h1>
-  <span class="sub">your AI company &middot; mastermind + staff, tools and memory &middot; free models only</span>
+  <span class="sub">your AI software company &middot; CEO + engineers, tools and memory &middot; free models only</span>
 </header>
 
 <nav id="menu">
@@ -122,10 +122,12 @@
 <script>
 const API = "https://personal-assistant-6oby.onrender.com";
 const ROOMS = [
-  {key:"master",    room:"Strategy Room",   name:"Omar",   role:"Mastermind", emoji:"🧠"},
-  {key:"research",  room:"Research Lab",    name:"Youssef", role:"Research",   emoji:"🔎"},
-  {key:"engineering", room:"Engineering Bay", name:"Karim",  role:"Engineering", emoji:"🛠️"},
-  {key:"review",    room:"Review Desk",     name:"Tarek",  role:"Review",     emoji:"🧐"},
+  {key:"master",       room:"CEO Office",        name:"Omar",   role:"CEO",         emoji:"🧠"},
+  {key:"architecture", room:"Architecture Room", name:"Youssef", role:"Architect",  emoji:"📐"},
+  {key:"backend",      room:"Backend Bay",       name:"Karim",  role:"Backend",     emoji:"🛠️"},
+  {key:"frontend",     room:"Frontend Studio",   name:"Ziad",   role:"Frontend",    emoji:"🎨"},
+  {key:"review",       room:"Review Desk",       name:"Tarek",  role:"QA & Review", emoji:"🧐"},
+  {key:"devops",       room:"Deploy Room",       name:"Hisham", role:"DevOps",      emoji:"🚀"},
 ];
 const log = document.getElementById("log");
 const office = document.getElementById("office");
@@ -139,7 +141,7 @@ if (!session) { session = Math.random().toString(36).slice(2) + Date.now().toStr
 
 const floor = document.getElementById("floor");
 const detail = document.getElementById("detail");
-const POS = { master:[170,40], research:[20,150], engineering:[300,150], review:[170,250] };
+const POS = { master:[170,30], architecture:[10,120], backend:[170,120], frontend:[330,120], review:[90,215], devops:[250,215] };
 const cards = {}; const STATE = {};
 function drawOffice() {
   floor.innerHTML = "";
@@ -199,7 +201,7 @@ function section(name) {
   }
   if (name === "hire") {
     detail.innerHTML = '<div class="row"><input id="hname" placeholder="اسم الموظف"><select id="hrole">' +
-      ["Research","Engineering","Review","Marketing","Design","Sales"].map(r => '<option>' + r + '</option>').join("") +
+      ["Architect","Backend","Frontend","QA & Review","DevOps"].map(r => '<option>' + r + '</option>').join("") +
       '</select><button id="hgo" class="primary">وظّف</button></div><div id="hout" class="muted"></div>';
     document.getElementById("hgo").onclick = async () => {
       const name = document.getElementById("hname").value.trim(), role = document.getElementById("hrole").value;
@@ -228,13 +230,14 @@ function section(name) {
   }
   if (name === "skills") {
     detail.innerHTML = "<b>المهارات المتاحة للفريق:</b><br>• lookup — يقرأ صفحة ويب ويرجّع نصها (مش بحث في النت كله)<br>" +
-      "• calc — حاسبة حسابية آمنة، مفيش تنفيذ كود<br><span class='muted'>كل موظف بياخد المهارة اللي المهمة محتاجها تلقائيًا.</span>";
+      "• calc — حاسبة حسابية آمنة، مفيش تنفيذ كود<br>" +
+      "• الفريق نفسه: مهندس معمارية، باك إند، فرونت إند، QA ومراجعة، DevOps<br><span class='muted'>كل موظف بياخد المهارة اللي المهمة محتاجها تلقائيًا.</span>";
   }
 }
 
 function buildFromState(st) {
   if (!st || !st.staff) return;
-  const all = [{key:"master", room:"Strategy Room", name:st.master.name, role:st.master.role, emoji:st.master.emoji}]
+  const all = [{key:"master", room:st.master.room || "CEO Office", name:st.master.name, role:st.master.role, emoji:st.master.emoji}]
     .concat(st.staff.map(x => ({key:x.key, room:x.room, name:x.name, role:x.role, emoji:x.emoji})));
   ROOMS.length = 0; all.forEach(r => ROOMS.push(r));
   const spots = [[170,40],[20,150],[300,150],[170,250],[60,40],[240,40],[60,250],[240,250]];
