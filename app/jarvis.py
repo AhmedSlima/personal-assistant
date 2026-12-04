@@ -437,7 +437,9 @@ def kortex_candidates():
         CANDIDATES.extend([{"name": "Mostafa", "role": "Backend", "note": "APIs بـ FastAPI واختبارات", "level": 3},
                            {"name": "Hazem", "role": "Frontend", "note": "واجهات نضيفة ومتجاوبة", "level": 2},
                            {"name": "Sherif", "role": "DevOps", "note": "Docker و CI/CD", "level": 3}])
-    return {"candidates": CANDIDATES[:3]}
+    hired = {v["name"].strip().lower() for v in STAFF.values()}
+    fresh = [c for c in CANDIDATES if c["name"].strip().lower() not in hired]
+    return {"candidates": fresh[:3]}
 
 
 def _level(done):
@@ -452,13 +454,6 @@ def _state():
         "tasks": TASKS[-20:],
         "saved": store.enabled(),
     }
-
-
-@api.get("/kortex/dbcheck")
-def kortex_dbcheck():
-    """Save the office now and say plainly whether the database took it."""
-    ok = _persist()
-    return {"enabled": store.enabled(), "save_ok": ok, "error": store.LAST_ERROR}
 
 
 @api.get("/kortex/state")
