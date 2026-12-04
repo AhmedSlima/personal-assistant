@@ -69,8 +69,10 @@
   .desk .screen { position:absolute; left:50%; top:8px; width:36px; height:22px; margin-left:-18px;
                   background:#0b1222; border:1px solid #2c3c63; border-radius:3px; }
   .desk.working .screen { background:#2a2416; border-color:var(--work); }
-  .desk .seat { position:absolute; left:50%; bottom:-13px; width:22px; height:22px; margin-left:-11px;
-                border-radius:50%; background:#22304f; border:1px solid #31436c; display:grid; place-items:center; font-size:14px; }
+  .desk .seat { position:absolute; left:50%; bottom:-20px; width:34px; height:38px; margin-left:-17px; display:block; }
+  .desk .seat svg { width:100%; height:100%; display:block; filter:drop-shadow(0 3px 3px rgba(0,0,0,.45)); }
+  .desk.working .seat svg { animation:bob .9s ease-in-out infinite; }
+  @keyframes bob { 50% { transform:translateY(-2px); } }
   .desk .plate { position:absolute; left:-18px; right:-18px; top:-22px; text-align:center; font-size:10px; color:#cfd8ee;
                  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr; }
   #detail { margin-top:10px; font-size:13px; color:#c6d2ea; min-height:44px; border:1px solid var(--line);
@@ -146,6 +148,34 @@ const detail = document.getElementById("detail");
 const spot = i => i === 0 ? [212,20] : [20 + ((i-1) % 3) * 172, 118 + Math.floor((i-1) / 3) * 108];
 const POS = { master:spot(0), architect:spot(1), security:spot(2), backend:spot(3), frontend:spot(4), review:spot(5), devops:spot(6) };
 const cards = {}; const STATE = {};
+const LOOKS = {
+  master:    {skin:"#e9bd93", hair:"#201a18", shirt:"#243a63", tie:"#e8c56a", beard:false, glasses:true,  headset:false},
+  architect: {skin:"#d9a273", hair:"#141210", shirt:"#2f4a7a", tie:"",        beard:true,  glasses:true,  headset:false},
+  security:  {skin:"#c98f61", hair:"#0f0d0c", shirt:"#1f3a33", tie:"",        beard:true,  glasses:false, headset:false},
+  backend:   {skin:"#e3b184", hair:"#241c16", shirt:"#3a3550", tie:"",        beard:false, glasses:true,  headset:true},
+  frontend:  {skin:"#eec49a", hair:"#2a2118", shirt:"#4a3560", tie:"",        beard:false, glasses:false, headset:true},
+  review:    {skin:"#d7a276", hair:"#1a1512", shirt:"#4a2f2f", tie:"",        beard:true,  glasses:true,  headset:false},
+  devops:    {skin:"#cf9a6b", hair:"#171310", shirt:"#26404a", tie:"",        beard:false, glasses:false, headset:true},
+};
+function figure(key) {
+  const L = LOOKS[key] || {skin:"#dfae82", hair:"#1d1815", shirt:"#2c3a5c", tie:"", beard:false, glasses:false, headset:false};
+  const beard = L.beard ? '<path d="M12.6 16.2q7.4 6.4 14.8 0q-1.6 7.4-7.4 7.4t-7.4-7.4z" fill="' + L.hair + '" opacity=".92"/>' : '';
+  const glasses = L.glasses ? '<g stroke="#0b1120" stroke-width="1.1" fill="rgba(200,225,255,.16)"><circle cx="16.6" cy="13.4" r="2.5"/><circle cx="23.4" cy="13.4" r="2.5"/><path d="M19.1 13.4h1.8" fill="none"/></g>' : '';
+  const headset = L.headset ? '<g fill="#8ea0c8" opacity=".95"><rect x="9.4" y="9.6" width="2.2" height="6.6" rx="1.1"/><rect x="28.4" y="9.6" width="2.2" height="6.6" rx="1.1"/><path d="M20 4.2a8.6 8.6 0 0 0-8.6 8.6h1.8A6.8 6.8 0 0 1 20 6z" /></g>' : '';
+  const tie = L.tie ? '<path d="M20 25.6l2.1 2.6-2.1 6.6-2.1-6.6z" fill="' + L.tie + '"/>' : '';
+  return '<svg viewBox="0 0 40 48" aria-hidden="true">'
+    + '<ellipse cx="20" cy="45.4" rx="11" ry="2.6" fill="rgba(0,0,0,.4)"/>'
+    + '<rect x="9.4" y="24.4" width="21.2" height="17" rx="6.4" fill="' + L.shirt + '"/>'
+    + '<rect x="5.2" y="26" width="6" height="12.6" rx="3" fill="' + L.shirt + '"/>'
+    + '<rect x="28.8" y="26" width="6" height="12.6" rx="3" fill="' + L.shirt + '"/>'
+    + '<rect x="14.4" y="22.6" width="11.2" height="4" rx="2" fill="' + L.skin + '"/>'
+    + '<circle cx="20" cy="14" r="9" fill="' + L.skin + '"/>'
+    + '<path d="M11 13.2a9 9 0 0 1 18 0q-4.6-5.4-9-5.4t-9 5.4z" fill="' + L.hair + '"/>'
+    + beard + tie
+    + '<circle cx="16.7" cy="13.6" r="1" fill="#141821"/><circle cx="23.3" cy="13.6" r="1" fill="#141821"/>'
+    + glasses + headset
+    + '</svg>';
+}
 function drawOffice() {
   floor.innerHTML = "";
   ROOMS.forEach(r => {
@@ -155,7 +185,7 @@ function drawOffice() {
     d.className = "desk";
     d.innerHTML = '<div class="plate"></div><div class="screen"></div><div class="seat"></div>';
     d.querySelector(".plate").textContent = r.name + " · " + r.role;
-    d.querySelector(".seat").textContent = r.emoji;
+    d.querySelector(".seat").innerHTML = figure(r.key);
     d.onclick = () => {
       const st = STATE[r.key] || {};
       detail.innerHTML = "<b>" + r.name + "</b> — " + r.room + " (" + r.role + ")<br>" +
@@ -252,7 +282,7 @@ function buildFromState(st) {
     d.style.left = p[0] + "px"; d.style.top = p[1] + "px"; d.className = "desk";
     d.innerHTML = '<div class="plate"></div><div class="screen"></div><div class="seat"></div>';
     d.querySelector(".plate").textContent = r.name + " · " + r.role;
-    d.querySelector(".seat").textContent = r.emoji;
+    d.querySelector(".seat").innerHTML = figure(r.key);
     d.onclick = () => { const st2 = STATE[r.key] || {};
       detail.innerHTML = "<b>" + r.name + "</b> — " + r.room + " (" + r.role + ")<br>" +
         (st2.task ? "المهمة: " + st2.task : "على المكتب.") + (st2.out ? "<br><span class='muted'>" + st2.out.slice(0,220) + "</span>" : ""); };
