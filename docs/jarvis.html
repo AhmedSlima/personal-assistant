@@ -93,6 +93,7 @@
   <button class="on" data-sec="office">🏢 المكتب</button>
   <button data-sec="tasks">✅ المهام</button>
   <button data-sec="hire">🧑‍💼 توظيف</button>
+  <button data-sec="candidates">🧾 مرشحين</button>
   <button data-sec="reports">📊 تقارير</button>
   <button data-sec="decisions">🧭 قرارات</button>
   <button data-sec="skills">🧰 المهارات</button>
@@ -249,6 +250,31 @@ function section(name) {
         STATE_ALL = d; buildFromState(d); out.textContent = name + " اتوظف وله مكتب.";
       } catch (e) { out.textContent = "شبكة: " + e.message; }
     };
+    return;
+  }
+  if (name === "candidates") {
+    detail.innerHTML = '<span class="muted">بنجهّز المرشحين...</span>';
+    fetch(API + "/kortex/candidates").then(r => r.json()).then(d => {
+      const rows = d.candidates || [];
+      if (!rows.length) { detail.innerHTML = '<span class="muted">مفيش مرشحين دلوقتي، جرّب تاني.</span>'; return; }
+      detail.innerHTML = "<b>مرشحين للتوظيف:</b>" + rows.map((c, i) =>
+        '<div class="row" style="margin-top:8px"><span style="flex:1"><b>' + c.name + '</b> — ' + c.role +
+        ' <span class="tag">L' + c.level + '</span><br><span class="muted">' + c.note + '</span></span>' +
+        '<button class="primary" data-cand="' + i + '">وظّف</button></div>').join("");
+      detail.querySelectorAll("button[data-cand]").forEach(b => {
+        b.onclick = async () => {
+          const c = rows[+b.dataset.cand];
+          b.disabled = true; b.textContent = "بيسجل...";
+          try {
+            const r = await fetch(API + "/kortex/hire", {method:"POST", headers:{"Content-Type":"application/json"},
+              body: JSON.stringify({name: c.name, role: c.role})});
+            const st = await r.json();
+            if (!r.ok) { b.textContent = "خطأ"; return; }
+            STATE_ALL = st; buildFromState(st); b.textContent = "اتوظف ✓";
+          } catch (e) { b.textContent = "شبكة"; }
+        };
+      });
+    }).catch(() => { detail.innerHTML = '<span class="muted">مش قادر أجيب المرشحين دلوقتي.</span>'; });
     return;
   }
   if (name === "reports" || name === "decisions") {
