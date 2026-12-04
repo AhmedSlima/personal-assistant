@@ -327,6 +327,40 @@ class TaskIn(_BM):
     task: str
 
 
+ROLE_NAMES = ["Software Architect", "Security Engineer", "Backend", "Frontend", "QA & Review", "DevOps"]
+CANDIDATES = []   # three suggested hires, generated once per server run
+
+
+@api.get("/kortex/candidates")
+def kortex_candidates():
+    """Three candidate profiles the office proposes for the next hire."""
+    if not CANDIDATES:
+        prompt = ("Propose 3 candidates for a small software company. Role must be one of: "
+                  + ", ".join(ROLE_NAMES) +
+                  ". Each candidate is a young man with an Arabic first name, a role, one short line on what he is "
+                  "good at, and a level from 1 to 5. Reply with JSON only: "
+                  '{"candidates":[{"name":"...","role":"...","note":"...","level":3}]}')
+        try:
+            res = model.chat([{"role": "system", "content": "You propose hires for a software company."},
+                              {"role": "user", "content": prompt}], role="chat")
+            data = _extract_json(res["message"].get("content") or "")
+            for c in (data.get("candidates") or [])[:3]:
+                name = str(c.get("name") or "").strip()[:20]
+                role = str(c.get("role") or "").strip()
+                if not name:
+                    continue
+                CANDIDATES.append({"name": name, "role": role if role in ROLE_NAMES else "Backend",
+                                   "note": str(c.get("note") or "").strip()[:140],
+                                   "level": max(1, min(5, int(c.get("level") or 1)))})
+        except Exception:
+            pass
+    if not CANDIDATES:
+        CANDIDATES.extend([{"name": "Mostafa", "role": "Backend", "note": "APIs بـ FastAPI واختبارات", "level": 3},
+                           {"name": "Hazem", "role": "Frontend", "note": "واجهات نضيفة ومتجاوبة", "level": 2},
+                           {"name": "Sherif", "role": "DevOps", "note": "Docker و CI/CD", "level": 3}])
+    return {"candidates": CANDIDATES[:3]}
+
+
 def _state():
     return {
         "master": MASTER,
