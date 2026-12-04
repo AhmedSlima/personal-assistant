@@ -73,7 +73,8 @@
         "chat": [
           "openrouter/free"
         ]
-      }
+      },
+      "discover": true
     },
     {
       "name": "openrouter-hermes",
@@ -128,6 +129,46 @@
         ],
         "chat": [
           "anthropic/claude-sonnet-latest"
+        ]
+      }
+    },
+    {
+      "name": "cerebras",
+      "tier": "free",
+      "base_url": "https://api.cerebras.ai/v1",
+      "key_env": "CEREBRAS_API_KEY",
+      "discover": true,
+      "all_free": true,
+      "models": {
+        "code": [],
+        "chat": []
+      }
+    },
+    {
+      "name": "mistral",
+      "tier": "free",
+      "base_url": "https://api.mistral.ai/v1",
+      "key_env": "MISTRAL_API_KEY",
+      "discover": true,
+      "all_free": true,
+      "models": {
+        "code": [],
+        "chat": []
+      }
+    },
+    {
+      "name": "github-models",
+      "tier": "free",
+      "base_url": "https://models.github.ai/inference",
+      "key_env": "GITHUB_MODELS_TOKEN",
+      "discover": false,
+      "all_free": true,
+      "models": {
+        "code": [
+          "openai/gpt-4.1-mini"
+        ],
+        "chat": [
+          "openai/gpt-4.1-mini"
         ]
       }
     }
