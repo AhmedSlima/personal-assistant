@@ -27,17 +27,20 @@ LOCK = threading.Lock()
 
 # The staff. Names are fixed so the office looks the same every time he opens it.
 STAFF = {
-    "research": {"name": "Youssef", "role": "Research", "room": "Research Lab", "emoji": "\U0001F50E"},
-    "engineering": {"name": "Karim", "role": "Engineering", "room": "Engineering Bay", "emoji": "\U0001F6E0\uFE0F"},
-    "review": {"name": "Tarek", "role": "Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
+    "architecture": {"name": "Youssef", "role": "Architect", "room": "Architecture Room", "emoji": "\U0001F4D0"},
+    "backend": {"name": "Karim", "role": "Backend", "room": "Backend Bay", "emoji": "\U0001F6E0\uFE0F"},
+    "frontend": {"name": "Ziad", "role": "Frontend", "room": "Frontend Studio", "emoji": "\U0001F3A8"},
+    "review": {"name": "Tarek", "role": "QA & Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
+    "devops": {"name": "Hisham", "role": "DevOps", "room": "Deploy Room", "emoji": "\U0001F680"},
 }
-MASTER = {"name": "Omar", "role": "Mastermind", "room": "Strategy Room", "emoji": "\U0001F9E0"}
+MASTER = {"name": "Omar", "role": "CEO", "room": "CEO Office", "emoji": "\U0001F9E0"}
 
 PLANNER = (
-    "You are {master}, the mastermind of a small AI office. The user talks to you by voice, so keep "
-    "your own words short. Split the request into at most {n} subtasks and assign each to one staff "
-    "member: research (finds and reads information), engineering (writes code, commands, exact steps), "
-    "or review (checks the result, finds risks and gaps). "
+    "You are {master}, the CEO of Kortex, a small software company staffed by AI engineers. The user "
+    "talks to you by voice, so keep your own words short. Split the request into at most {n} subtasks "
+    "and assign each to one staff member: architecture (designs the structure, data model and build "
+    "plan), backend (Python, APIs, data, algorithms), frontend (HTML, CSS, JavaScript, UI), review "
+    "(tests the work, finds bugs and risks), or devops (deployment, hosting, config, CI). "
     "A subtask may use one tool: lookup, which fetches a URL and returns its text (put the URL in tool_input), "
     "or calc, which evaluates arithmetic (put the expression in tool_input). Leave tool empty when not needed. "
     "Reply with JSON only, no prose and no code fences: "
@@ -148,8 +151,8 @@ def make_plan(question, model, session):
         data = _extract_json(res["message"].get("content") or "")
         tasks = []
         for t in (data.get("tasks") or [])[:MAX_AGENTS]:
-            agent = str(t.get("agent") or "research").lower().strip()
-            key = agent if agent in STAFF else "research"
+            agent = str(t.get("agent") or "architecture").lower().strip()
+            key = agent if agent in STAFF else "architecture"
             task = str(t.get("task") or "").strip()
             if task:
                 tasks.append({"agent": key, "name": STAFF[key]["name"], "role": STAFF[key]["role"],
@@ -160,9 +163,9 @@ def make_plan(question, model, session):
                 "model": f"{res['provider']}/{res['model']}"}
     except (AllProvidersFailed, ValueError, KeyError, TypeError):
         return {"say": "", "model": "",
-                "tasks": [{"agent": "research", "name": STAFF["research"]["name"],
-                           "role": STAFF["research"]["role"], "room": STAFF["research"]["room"],
-                           "emoji": STAFF["research"]["emoji"], "task": question,
+                "tasks": [{"agent": "architecture", "name": STAFF["architecture"]["name"],
+                           "role": STAFF["architecture"]["role"], "room": STAFF["architecture"]["room"],
+                           "emoji": STAFF["architecture"]["emoji"], "task": question,
                            "tool": "", "tool_input": ""}]}
 
 
@@ -300,3 +303,68 @@ def jarvis_stream(body: ChatIn):
 
     return StreamingResponse(gen(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+# --- the office as a workspace: hire staff, assign tasks, read the log ----------
+from pydantic import BaseModel as _BM  # noqa: E402
+
+TASKS = []      # newest last: {id, agent, name, task, status, output, at}
+STAFF_ORDER = ["master", "research", "engineering", "review"]
+
+
+class HireIn(_BM):
+    name: str
+    role: str = "Research"
+    room: str = ""
+    emoji: str = "\U0001F9D1"
+
+
+class TaskIn(_BM):
+    agent: str
+    task: str
+
+
+def _state():
+    return {
+        "master": MASTER,
+        "staff": [dict(v, key=k) for k, v in STAFF.items()],
+        "tasks": TASKS[-20:],
+    }
+
+
+@api.get("/kortex/state")
+def kortex_state():
+    """Everything the page needs: who works here and what the office has done."""
+    return _state()
+
+
+@api.post("/kortex/hire")
+def kortex_hire(body: HireIn):
+    name = body.name.strip()[:20]
+    if not name:
+        raise HTTPException(400, "name required")
+    key = name.lower().replace(" ", "")[:12] or "staff"
+    base, i = key, 2
+    while key in STAFF:
+        key, i = f"{base}{i}", i + 1
+    STAFF[key] = {"name": name, "role": (body.role or "Research").strip()[:20],
+                  "room": (body.room or f"{body.role} Desk").strip()[:24],
+                  "emoji": body.emoji or "\U0001F9D1"}
+    return _state()
+
+
+@api.post("/kortex/task")
+def kortex_task(body: TaskIn):
+    """Give one staff member a task right now and run it."""
+    key = (body.agent or "").strip().lower()
+    if key not in STAFF:
+        raise HTTPException(400, "unknown staff member")
+    task = (body.task or "").strip()
+    if not task:
+        raise HTTPException(400, "task required")
+    t = dict(STAFF[key], agent=key, task=task, tool="", tool_input="")
+    out = run_agent(t, task, model, "office")
+    TASKS.append({"id": len(TASKS) + 1, "agent": key, "name": STAFF[key]["name"],
+                  "task": task, "status": out["status"], "output": out["output"][:600],
+                  "at": time.strftime("%H:%M")})
+    return {"result": out, "state": _state()}
