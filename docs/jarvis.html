@@ -97,6 +97,7 @@
   <button data-sec="reports">📊 تقارير</button>
   <button data-sec="decisions">🧭 قرارات</button>
   <button data-sec="promotions">⭐ ترقيات</button>
+  <button data-sec="meetings">🗣️ اجتماعات</button>
   <button data-sec="skills">🧰 المهارات</button>
   <button data-sec="howto">❓ إزاي تستخدم</button>
   <button id="theme">🌙 ليل</button>
@@ -319,6 +320,32 @@ function section(name) {
         " مهمة، فاضل " + p.to_next + " للمستوى " + (p.level + 1)).join("<br>") +
         '<br><span class="muted">الترقية بتحصل تلقائيًا لما المهام الناجحة تكمل 3.</span>';
     }).catch(() => { detail.innerHTML = '<span class="muted">مش قادر أجيب الترقيات دلوقتي.</span>'; });
+    return;
+  }
+  if (name === "meetings") {
+    const staff = (STATE_ALL.staff || []).map(x => ({key: x.key, label: x.name + " · " + x.role}));
+    if (staff.length < 2) { detail.innerHTML = '<span class="muted">محتاج موظفين اتنين على الأقل.</span>'; return; }
+    const opts = (sel) => staff.map(s => '<option value="' + s.key + '"' + (s.key === sel ? " selected" : "") + '>' + s.label + '</option>').join("");
+    detail.innerHTML = '<div class="row"><select id="ma">' + opts(staff[0].key) + '</select>' +
+      '<select id="mb">' + opts(staff[1].key) + '</select></div>' +
+      '<div class="row"><input id="mt" placeholder="موضوع الاجتماع..."><button id="mgo" class="primary">ابدأ</button></div>' +
+      '<div id="mout" class="muted"></div>';
+    document.getElementById("mgo").onclick = async () => {
+      const topic = document.getElementById("mt").value.trim();
+      const a = document.getElementById("ma").value, b = document.getElementById("mb").value;
+      const out = document.getElementById("mout");
+      if (!topic) return;
+      if (a === b) { out.textContent = "اختار موظفين مختلفين."; return; }
+      out.textContent = "الاجتماع شغال...";
+      try {
+        const r = await fetch(API + "/kortex/meeting", {method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({topic, a, b})});
+        const d = await r.json();
+        if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
+        out.innerHTML = d.turns.map(x => "<b>" + x.name + "</b> (" + x.role + "): " + x.text).join("<br><br>") +
+          "<br><b>قرار " + d.by + ":</b> " + d.summary;
+      } catch (e) { out.textContent = "شبكة: " + e.message; }
+    };
     return;
   }
   if (name === "skills") {
