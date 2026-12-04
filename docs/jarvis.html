@@ -96,6 +96,7 @@
   <button data-sec="candidates">🧾 مرشحين</button>
   <button data-sec="reports">📊 تقارير</button>
   <button data-sec="decisions">🧭 قرارات</button>
+  <button data-sec="promotions">⭐ ترقيات</button>
   <button data-sec="skills">🧰 المهارات</button>
   <button data-sec="howto">❓ إزاي تستخدم</button>
   <button id="theme">🌙 ليل</button>
@@ -306,6 +307,18 @@ function section(name) {
       "<b>اللي الفريق بيعمله</b>: يكتب كود ونصوص وخطط ومراجعات، ويقرأ صفحة ويب، ويحسب.<br>" +
       "<b>اللي مش بيعمله</b>: مش بينفّذ كود، مش بيعمل ملفات للتحميل، ومش بيرفع على GitHub، ومش بيفتح المتصفح. " +
       "مفيش تنفيذ كود على السيرفر خالص.";
+    return;
+  }
+  if (name === "promotions") {
+    detail.innerHTML = '<span class="muted">بنجهّز الترقيات...</span>';
+    fetch(API + "/kortex/promotions").then(r => r.json()).then(d => {
+      const rows = d.promotions || [];
+      if (!rows.length) { detail.innerHTML = '<span class="muted">مفيش فريق لسه.</span>'; return; }
+      detail.innerHTML = "<b>الترقيات — كل 3 مهام ناجحة = مستوى جديد</b><br>" + rows.map(p =>
+        "• <b>" + p.name + "</b> (" + p.role + ") — مستوى " + p.level + "، خلّص " + p.done +
+        " مهمة، فاضل " + p.to_next + " للمستوى " + (p.level + 1)).join("<br>") +
+        '<br><span class="muted">الترقية بتحصل تلقائيًا لما المهام الناجحة تكمل 3.</span>';
+    }).catch(() => { detail.innerHTML = '<span class="muted">مش قادر أجيب الترقيات دلوقتي.</span>'; });
     return;
   }
   if (name === "skills") {
