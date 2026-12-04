@@ -91,6 +91,7 @@
   <button data-sec="tasks">✅ المهام</button>
   <button data-sec="hire">🧑‍💼 توظيف</button>
   <button data-sec="reports">📊 تقارير</button>
+  <button data-sec="decisions">🧭 قرارات</button>
   <button data-sec="skills">🧰 المهارات</button>
   <button id="theme">🌙 ليل</button>
 </nav>
@@ -165,9 +166,101 @@ document.getElementById("theme").onclick = e => {
   document.body.classList.toggle("night");
   e.target.textContent = document.body.classList.contains("night") ? "☀️ نهار" : "🌙 ليل";
 };
+const STAFFLIST = () => Object.keys(cards).filter(k => k !== "master");
+let STATE_ALL = {tasks: []};
+
+async function loadState() {
+  try { const r = await fetch(API + "/kortex/state"); STATE_ALL = await r.json(); } catch (e) {}
+  return STATE_ALL;
+}
+
+function section(name) {
+  if (name === "office") { detail.innerHTML = "<span class='muted'>اضغط على أي مكتب تشوف شغله.</span>"; return; }
+  if (name === "tasks") {
+    detail.innerHTML = '<div class="row"><select id="tsel">' + STAFFLIST().map(k =>
+        '<option value="' + k + '">' + cards[k].querySelector(".plate").textContent + '</option>').join("") +
+      '</select><input id="ttext" placeholder="المهمة..."><button id="tgo" class="primary">كلّفه</button></div>' +
+      '<div id="tout" class="muted"></div>';
+    document.getElementById("tgo").onclick = async () => {
+      const agent = document.getElementById("tsel").value, task = document.getElementById("ttext").value.trim();
+      if (!task) return;
+      const out = document.getElementById("tout"); out.textContent = "شغال..."; setCard(agent, "working", task, "");
+      try {
+        const r = await fetch(API + "/kortex/task", {method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({agent, task})});
+        const d = await r.json();
+        if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
+        setCard(agent, d.result.status === "done" ? "done" : "failed", task, d.result.output);
+        out.innerHTML = "<b>" + d.result.name + ":</b> " + (d.result.output || "").slice(0, 400);
+        STATE_ALL = d.state;
+      } catch (e) { out.textContent = "شبكة: " + e.message; }
+    };
+    return;
+  }
+  if (name === "hire") {
+    detail.innerHTML = '<div class="row"><input id="hname" placeholder="اسم الموظف"><select id="hrole">' +
+      ["Research","Engineering","Review","Marketing","Design","Sales"].map(r => '<option>' + r + '</option>').join("") +
+      '</select><button id="hgo" class="primary">وظّف</button></div><div id="hout" class="muted"></div>';
+    document.getElementById("hgo").onclick = async () => {
+      const name = document.getElementById("hname").value.trim(), role = document.getElementById("hrole").value;
+      if (!name) return;
+      const out = document.getElementById("hout"); out.textContent = "بيسجل...";
+      try {
+        const r = await fetch(API + "/kortex/hire", {method:"POST", headers:{"Content-Type":"application/json"},
+          body: JSON.stringify({name, role})});
+        const d = await r.json();
+        if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
+        STATE_ALL = d; buildFromState(d); out.textContent = name + " اتوظف وله مكتب.";
+      } catch (e) { out.textContent = "شبكة: " + e.message; }
+    };
+    return;
+  }
+  if (name === "reports" || name === "decisions") {
+    const rows = (STATE_ALL.tasks || []).slice().reverse();
+    if (!rows.length) { detail.innerHTML = '<span class="muted">لسه مفيش شغل متسجل. كلّف حد من قسم المهام.</span>'; return; }
+    const done = rows.filter(t => t.status === "done").length;
+    detail.innerHTML = (name === "reports"
+        ? "<b>تقرير:</b> " + rows.length + " مهمة، " + done + " خلصت، " + (rows.length - done) + " فشلت.<br>"
+        : "<b>سجل القرارات:</b><br>") +
+      rows.slice(0, 8).map(t => "• " + t.at + " — " + t.name + ": " + t.task.slice(0, 70) +
+        " <span class='muted'>(" + t.status + ")</span>").join("<br>");
+    return;
+  }
+  if (name === "skills") {
+    detail.innerHTML = "<b>المهارات المتاحة للفريق:</b><br>• lookup — يقرأ صفحة ويب ويرجّع نصها (مش بحث في النت كله)<br>" +
+      "• calc — حاسبة حسابية آمنة، مفيش تنفيذ كود<br><span class='muted'>كل موظف بياخد المهارة اللي المهمة محتاجها تلقائيًا.</span>";
+  }
+}
+
+function buildFromState(st) {
+  if (!st || !st.staff) return;
+  const all = [{key:"master", room:"Strategy Room", name:st.master.name, role:st.master.role, emoji:st.master.emoji}]
+    .concat(st.staff.map(x => ({key:x.key, room:x.room, name:x.name, role:x.role, emoji:x.emoji})));
+  ROOMS.length = 0; all.forEach(r => ROOMS.push(r));
+  const spots = [[170,40],[20,150],[300,150],[170,250],[60,40],[240,40],[60,250],[240,250]];
+  Object.keys(cards).forEach(k => delete cards[k]);
+  floor.innerHTML = "";
+  all.forEach((r, i) => {
+    const d = document.createElement("div");
+    const p = spots[i] || [40 + (i % 3) * 90, 40 + Math.floor(i / 3) * 90];
+    d.style.left = p[0] + "px"; d.style.top = p[1] + "px"; d.className = "desk";
+    d.innerHTML = '<div class="plate"></div><div class="screen"></div><div class="seat"></div>';
+    d.querySelector(".plate").textContent = r.name + " · " + r.role;
+    d.querySelector(".seat").textContent = r.emoji;
+    d.onclick = () => { const st2 = STATE[r.key] || {};
+      detail.innerHTML = "<b>" + r.name + "</b> — " + r.room + " (" + r.role + ")<br>" +
+        (st2.task ? "المهمة: " + st2.task : "على المكتب.") + (st2.out ? "<br><span class='muted'>" + st2.out.slice(0,220) + "</span>" : ""); };
+    floor.appendChild(d); cards[r.key] = d;
+  });
+}
+
 document.querySelectorAll("#menu button[data-sec]").forEach(b => {
-  if (b.dataset.sec !== "office") b.onclick = () => { detail.innerHTML = "<span class='muted'>قسم " + b.textContent.trim() + " جاي في المرحلة الجاية.</span>"; };
+  b.onclick = () => {
+    document.querySelectorAll("#menu button[data-sec]").forEach(x => x.classList.remove("on"));
+    b.classList.add("on"); section(b.dataset.sec);
+  };
 });
+loadState().then(st => { buildFromState(st); });
 
 function bubble(text, who) {
   const d = document.createElement("div");
