@@ -104,11 +104,14 @@ async def incoming(request: Request, bg: BackgroundTasks):
         for ch in entry.get("changes") or []:
             value = ch.get("value") or {}
             msgs = value.get("messages") or []
+            contacts = value.get("contacts") or []
+            wa_id = str((contacts[0] or {}).get("wa_id") or "") if contacts else ""
             if not msgs:
                 note(f"webhook: field={ch.get('field')} no messages, value keys={list(value)[:8]}")
                 continue
+            note("webhook: value " + _shape(value))
             for m in msgs:
-                sender = m.get("from")
+                sender = m.get("from") or wa_id or m.get("from_user_id")
                 mtype = m.get("type")
                 note(f"webhook: message type={mtype} from={str(sender or '')[-4:]} keys={list(m)[:10]}")
                 if not sender:
@@ -122,6 +125,18 @@ async def incoming(request: Request, bg: BackgroundTasks):
                 elif allowed(sender):
                     bg.add_task(send, sender, "I can only handle text messages for now.")
     return {"ok": True}
+
+
+def _shape(value):
+    """Payload shape for the log, with message bodies redacted."""
+    try:
+        v = json.loads(json.dumps(value))
+    except Exception:
+        return str(value)[:300]
+    for msg in v.get("messages") or []:
+        if isinstance(msg, dict) and isinstance(msg.get("text"), dict):
+            msg["text"]["body"] = "<redacted>"
+    return json.dumps(v)[:1200]
 
 
 def _admin_ok(key):
