@@ -1,14 +1,17 @@
-"""Jarvis: a mastermind that plans, hands subtasks to sub-agents, and reports back.
+"""Jarvis: an office of AI staff. A mastermind plans, staff members do the work, tools help.
 
 Free models only: every call goes through the same Router as the WhatsApp assistant, so it
 uses whichever free provider has a key and skips paid tiers unless ALLOW_PAID=1.
 """
+import ast
 import json
+import operator
 import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -17,29 +20,42 @@ from .router import AllProvidersFailed, Router
 
 MAX_AGENTS = 3
 MAX_PER_HOUR = 20          # per session, keeps a public page from burning the free tiers
+MEMORY_TURNS = 3           # short-term memory: how many earlier exchanges each answer sees
+MEMORY = {}                # session_id -> [{"you": ..., "jarvis": ...}, ...]
 LIMIT = {}                 # session_id -> [timestamps]
 LOCK = threading.Lock()
 
+# The staff. Names are fixed so the office looks the same every time he opens it.
+STAFF = {
+    "research": {"name": "Mira", "role": "Research", "room": "Research Lab", "emoji": "\U0001F50E"},
+    "engineering": {"name": "Kareem", "role": "Engineering", "room": "Engineering Bay", "emoji": "\U0001F6E0\uFE0F"},
+    "review": {"name": "Salma", "role": "Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
+}
+MASTER = {"name": "Nour", "role": "Mastermind", "room": "Strategy Room", "emoji": "\U0001F9E0"}
+
 PLANNER = (
-    "You are the mastermind of a small team of AI sub-agents. The user talks to you by voice, "
-    "so keep your own words short. Split the request into at most {n} independent subtasks and give "
-    "each one to a sub-agent with a short role name (for example Researcher, Builder, Critic). "
+    "You are {master}, the mastermind of a small AI office. The user talks to you by voice, so keep "
+    "your own words short. Split the request into at most {n} subtasks and assign each to one staff "
+    "member: research (finds and reads information), engineering (writes code, commands, exact steps), "
+    "or review (checks the result, finds risks and gaps). "
+    "A subtask may use one tool: lookup, which fetches a URL and returns its text (put the URL in tool_input), "
+    "or calc, which evaluates arithmetic (put the expression in tool_input). Leave tool empty when not needed. "
     "Reply with JSON only, no prose and no code fences: "
-    '{{"say": "one short sentence to the user", "tasks": [{{"agent": "Researcher", "task": "what to do"}}]}} '
-    "If the request needs no delegation, return an empty tasks list. "
-    "Write the tasks in the same language the user used."
+    '{{"say": "one short sentence to the user", "tasks": [{{"agent": "research", "task": "what to do", '
+    '"tool": "lookup", "tool_input": "https://example.com"}}]}} '
+    "If the request needs no delegation, return an empty tasks list. Write tasks in the user's language."
 )
 
 AGENT = (
-    "You are {agent}, a focused sub-agent on a small team. Do only the task you are given, "
-    "concretely and briefly. Answer in the same language the user used. "
-    "Never claim you ran code, opened a browser or used tools: you can only reason and write."
+    "You are {name}, the {role} staff member in a small AI office. Do only the task you are given, "
+    "concretely and briefly, and answer in the same language the user used. "
+    "Never claim you ran code, opened a browser or used tools beyond the tool result given to you."
 )
 
 SYNTH = (
-    "You are the mastermind speaking to the user out loud. Using your sub-agents' results below, "
+    "You are {master}, the mastermind speaking to the user out loud. Using your staff's results below, "
     "answer the original request in the user's language, in at most 120 words, plain spoken prose. "
-    "If a sub-agent failed, say what is missing instead of inventing it."
+    "If a staff member failed, say what is missing instead of inventing it."
 )
 
 
@@ -63,47 +79,125 @@ def _extract_json(text):
     raise ValueError("unbalanced JSON")
 
 
-def make_plan(question, model):
-    """Ask the mastermind for a plan. Falls back to a single sub-agent if the reply is unusable."""
+# --- tools -------------------------------------------------------------------
+OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+       ast.Div: operator.truediv, ast.Pow: operator.pow, ast.Mod: operator.mod,
+       ast.USub: operator.neg, ast.FloorDiv: operator.floordiv}
+
+
+def calc(expr):
+    """Arithmetic only. No names, no calls, no attribute access: this is not code execution."""
+    def ev(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        if isinstance(node, ast.BinOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](ev(node.left), ev(node.right))
+        if isinstance(node, ast.UnaryOp) and type(node.op) in OPS:
+            return OPS[type(node.op)](ev(node.operand))
+        raise ValueError("only numbers and + - * / // % ** are allowed")
+    if len(expr) > 200:
+        raise ValueError("expression too long")
+    return ev(ast.parse(expr, mode="eval").body)
+
+
+def lookup(url):
+    """Fetch a page and return its readable text. http(s) only, small pages only."""
+    if not re.match(r"^https?://", url or ""):
+        raise ValueError("give a full http(s) URL")
+    r = httpx.get(url, timeout=20, follow_redirects=True,
+                  headers={"User-Agent": "jarvis-office/1.0 (+https://ahmedslima.github.io/personal-assistant/)"})
+    text = re.sub(r"(?is)<(script|style).*?</\1>", " ", r.text)
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    return f"HTTP {r.status_code}. {text[:1500]}"
+
+
+def use_tool(name, arg):
+    if name == "calc":
+        return str(calc(arg))
+    if name == "lookup":
+        return lookup(arg)
+    return ""
+
+
+# --- office ------------------------------------------------------------------
+def _memory(session):
+    with LOCK:
+        return list(MEMORY.get(session, []))[-MEMORY_TURNS:]
+
+
+def _remember(session, question, answer):
+    with LOCK:
+        rows = MEMORY.setdefault(session, [])
+        rows.append({"you": question[:400], "jarvis": answer[:600]})
+        del rows[:-10]
+
+
+def _context(session):
+    rows = _memory(session)
+    if not rows:
+        return ""
+    return "Earlier in this conversation:\n" + "\n".join(
+        f"user: {r['you']}\nassistant: {r['jarvis']}" for r in rows) + "\n\n"
+
+
+def make_plan(question, model, session):
     try:
-        res = model.chat([{"role": "system", "content": PLANNER.format(n=MAX_AGENTS)},
-                          {"role": "user", "content": question}], role="chat")
+        res = model.chat([{"role": "system", "content": PLANNER.format(master=MASTER["name"], n=MAX_AGENTS)},
+                          {"role": "user", "content": _context(session) + question}], role="chat")
         data = _extract_json(res["message"].get("content") or "")
         tasks = []
         for t in (data.get("tasks") or [])[:MAX_AGENTS]:
-            agent = str(t.get("agent") or "Helper")[:24]
+            agent = str(t.get("agent") or "research").lower().strip()
+            key = agent if agent in STAFF else "research"
             task = str(t.get("task") or "").strip()
             if task:
-                tasks.append({"agent": agent, "task": task})
+                tasks.append({"agent": key, "name": STAFF[key]["name"], "role": STAFF[key]["role"],
+                              "room": STAFF[key]["room"], "emoji": STAFF[key]["emoji"],
+                              "task": task, "tool": str(t.get("tool") or "").lower().strip(),
+                              "tool_input": str(t.get("tool_input") or "").strip()})
         return {"say": str(data.get("say") or "")[:300], "tasks": tasks,
                 "model": f"{res['provider']}/{res['model']}"}
     except (AllProvidersFailed, ValueError, KeyError, TypeError):
-        return {"say": "", "tasks": [{"agent": "Helper", "task": question}], "model": ""}
+        return {"say": "", "model": "",
+                "tasks": [{"agent": "research", "name": STAFF["research"]["name"],
+                           "role": STAFF["research"]["role"], "room": STAFF["research"]["room"],
+                           "emoji": STAFF["research"]["emoji"], "task": question,
+                           "tool": "", "tool_input": ""}]}
 
 
-def run_agent(name, task, question, model):
+def run_agent(t, question, model, session):
+    out = {"agent": t["agent"], "name": t["name"], "role": t["role"], "room": t["room"],
+           "emoji": t["emoji"], "task": t["task"], "tool": t.get("tool") or "", "status": "done",
+           "output": "", "model": ""}
+    tool_note = ""
+    if t.get("tool"):
+        try:
+            tool_note = f"\n\nTool {t['tool']} returned: {use_tool(t['tool'], t['tool_input'])}"
+        except Exception as e:
+            tool_note = f"\n\nTool {t['tool']} failed: {type(e).__name__}: {e}"
     try:
-        res = model.chat([{"role": "system", "content": AGENT.format(agent=name)},
-                          {"role": "user", "content": f"User asked: {question}\n\nYour task: {task}"}],
+        res = model.chat([{"role": "system", "content": AGENT.format(name=t["name"], role=t["role"])},
+                          {"role": "user",
+                           "content": f"{_context(session)}User asked: {question}\n\nYour task: {t['task']}{tool_note}"}],
                          role="chat")
-        return {"agent": name, "task": task, "status": "done",
-                "output": (res["message"].get("content") or "")[:1500],
-                "model": f"{res['provider']}/{res['model']}"}
+        out["output"] = (res["message"].get("content") or "")[:1500]
+        out["model"] = f"{res['provider']}/{res['model']}"
     except AllProvidersFailed as e:
-        return {"agent": name, "task": task, "status": "failed", "output": str(e)[:300], "model": ""}
-    except Exception as e:  # never let one sub-agent sink the answer
-        return {"agent": name, "task": task, "status": "failed",
-                "output": f"{type(e).__name__}: {e}"[:300], "model": ""}
+        out["status"], out["output"] = "failed", str(e)[:300]
+    except Exception as e:  # never let one staff member sink the answer
+        out["status"], out["output"] = "failed", f"{type(e).__name__}: {e}"[:300]
+    return out
 
 
-def synthesise(question, results, model):
+def synthesise(question, results, model, session):
     joined = "\n\n".join(
-        f"### {r['agent']} ({r['status']})\ntask: {r['task']}\nresult: {r['output']}" for r in results
-    ) or "no sub-agent results"
+        f"### {r['name']} ({r['role']}, {r['status']})\ntask: {r['task']}\nresult: {r['output']}"
+        for r in results) or "no staff results"
     try:
-        res = model.chat([{"role": "system", "content": SYNTH},
-                          {"role": "user", "content": f"User asked: {question}\n\nSub-agent results:\n{joined}"}],
-                         role="chat")
+        res = model.chat([{"role": "system", "content": SYNTH.format(master=MASTER["name"])},
+                          {"role": "user", "content": f"{_context(session)}User asked: {question}\n\n"
+                                                      f"Staff results:\n{joined}"}], role="chat")
         return (res["message"].get("content") or "").strip(), f"{res['provider']}/{res['model']}"
     except AllProvidersFailed as e:
         return ("كل الموديلات المجانية مشغولة دلوقتي، جرّب بعد شوية.\n" if _is_arabic(question)
@@ -142,38 +236,43 @@ class JarvisRouter(Router):
         return sorted(out, key=lambda pm: rank.get(pm[0]["name"], len(rank)))
 
 
-def build_router():
-    return JarvisRouter()
-
-
 api = APIRouter()
-model = build_router()
+model = JarvisRouter()
 
 
 def _sse(event, payload):
     return f"event: {event}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+@api.get("/jarvis/office")
+def office():
+    """Who works here. The page draws the rooms from this."""
+    return {"master": MASTER, "staff": list(STAFF.values())}
+
+
 @api.post("/jarvis/chat")
 def jarvis_chat(body: ChatIn):
-    """One-shot version: plan, run the sub-agents, answer. Used by tests and simple clients."""
+    """One-shot: plan, staff work in parallel, mastermind answers."""
     question = (body.message or "").strip()
     if not question:
         raise HTTPException(400, "empty message")
     if not _rate_ok(body.session_id):
         raise HTTPException(429, "rate limit: 20 requests per hour per session")
-    plan = make_plan(question, model)
-    with ThreadPoolExecutor(max_workers=MAX_AGENTS) as pool:
-        results = [f.result() for f in [pool.submit(run_agent, t["agent"], t["task"], question, model)
-                                        for t in plan["tasks"]]] if plan["tasks"] else []
-    answer, used = synthesise(question, results, model)
-    return {"reply": answer, "say": plan["say"], "agents": results,
+    plan = make_plan(question, model, body.session_id)
+    results = []
+    if plan["tasks"]:
+        with ThreadPoolExecutor(max_workers=MAX_AGENTS) as pool:
+            futures = [pool.submit(run_agent, t, question, model, body.session_id) for t in plan["tasks"]]
+            results = [f.result() for f in futures]
+    answer, used = synthesise(question, results, model, body.session_id)
+    _remember(body.session_id, question, answer)
+    return {"reply": answer, "say": plan["say"], "staff": results,
             "models": sorted({plan["model"], used} - {""})}
 
 
 @api.post("/jarvis/stream")
 def jarvis_stream(body: ChatIn):
-    """Same work, streamed as server-sent events so the page can show each agent working."""
+    """Same work, streamed so the office fills in while it happens."""
     question = (body.message or "").strip()
     if not question:
         raise HTTPException(400, "empty message")
@@ -181,20 +280,22 @@ def jarvis_stream(body: ChatIn):
         raise HTTPException(429, "rate limit: 20 requests per hour per session")
 
     def gen():
-        plan = make_plan(question, model)
-        yield _sse("plan", {"say": plan["say"], "tasks": plan["tasks"], "model": plan["model"]})
+        plan = make_plan(question, model, body.session_id)
+        yield _sse("plan", {"say": plan["say"], "tasks": plan["tasks"], "model": plan["model"],
+                            "memory": len(_memory(body.session_id))})
         results = []
         if plan["tasks"]:
             with ThreadPoolExecutor(max_workers=MAX_AGENTS) as pool:
                 futures = {}
                 for t in plan["tasks"]:
-                    futures[pool.submit(run_agent, t["agent"], t["task"], question, model)] = t
-                    yield _sse("agent_start", t)
+                    futures[pool.submit(run_agent, t, question, model, body.session_id)] = t
+                    yield _sse("staff_start", t)
                 for f in as_completed(futures):
                     r = f.result()
                     results.append(r)
-                    yield _sse("agent_done", r)
-        answer, used = synthesise(question, results, model)
+                    yield _sse("staff_done", r)
+        answer, used = synthesise(question, results, model, body.session_id)
+        _remember(body.session_id, question, answer)
         yield _sse("final", {"reply": answer, "models": sorted({plan["model"], used} - {""})})
 
     return StreamingResponse(gen(), media_type="text/event-stream",
