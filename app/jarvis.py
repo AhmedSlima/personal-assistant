@@ -6,6 +6,7 @@ uses whichever free provider has a key and skips paid tiers unless ALLOW_PAID=1.
 import ast
 import json
 import operator
+import os
 import re
 import threading
 import time
@@ -13,9 +14,10 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
+from . import sandbox
 from .router import AllProvidersFailed, Router
 
 MAX_AGENTS = 3
@@ -496,3 +498,63 @@ def kortex_task(body: TaskIn):
                   "at": time.strftime("%H:%M"), "level": _level(STAFF[key].get("done", 0))})
     _persist()
     return {"result": out, "state": _state()}
+
+
+# --- running code, and handing back the files it wrote -------------------------
+class RunIn(_BM):
+    code: str
+    session_id: str = "anon"
+
+
+@api.post("/kortex/run")
+def kortex_run(body: RunIn):
+    """Run a short Python program with hard limits, then hand back any files it wrote."""
+    if (os.getenv("ALLOW_RUN") or "") != "1":
+        raise HTTPException(403, "code execution is switched off on this server")
+    if not _rate_ok(body.session_id or "anon"):
+        raise HTTPException(429, "too many requests this hour, try again later")
+    try:
+        result = sandbox.run_python(body.code)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    TASKS.append({"id": len(TASKS) + 1, "agent": "backend", "name": "تشغيل كود",
+                  "task": (body.code or "").strip()[:120],
+                  "status": "done" if result["ok"] else "failed",
+                  "output": result["output"][:600], "at": time.strftime("%H:%M")})
+    _persist()
+    return result
+
+
+class SaveIn(_BM):
+    name: str = "file.md"
+    content: str
+    session_id: str = "anon"
+
+
+@api.post("/kortex/savefile")
+def kortex_savefile(body: SaveIn):
+    """Hand the user a real file to download instead of a wall of chat text."""
+    if len(body.content or "") > 200000:
+        raise HTTPException(400, "that is too big to hand over; ask for it in parts")
+    try:
+        saved = sandbox.save_file(body.name, body.content)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return saved
+
+
+@api.get("/kortex/files/{token}")
+def kortex_file(token: str):
+    """Download a file the office produced. Kept for an hour."""
+    if not re.match(r"^[a-f0-9]{32}$", token or ""):
+        raise HTTPException(404, "not found")
+    if not os.path.isdir(sandbox.FILES_DIR):
+        raise HTTPException(404, "not found")
+    for entry in os.listdir(sandbox.FILES_DIR):
+        if entry.startswith(token + "__"):
+            name = entry.split("__", 1)[1]
+            return FileResponse(os.path.join(sandbox.FILES_DIR, entry), filename=name)
+    zip_path = os.path.join(sandbox.FILES_DIR, token + ".zip")
+    if os.path.exists(zip_path):
+        return FileResponse(zip_path, media_type="application/zip", filename="kortex-files-" + token[:8] + ".zip")
+    raise HTTPException(404, "that download is gone; files are kept for an hour")
