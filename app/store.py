@@ -7,6 +7,7 @@ if the database is slow or down the app keeps working in memory.
 """
 import json
 import os
+import urllib.error
 import urllib.request
 
 URL = (os.getenv("SUPABASE_URL") or "").strip().rstrip("/")
@@ -29,8 +30,11 @@ def _call(method, path, body=None, extra=None):
     req.add_header("Content-Type", "application/json")
     for k, v in (extra or {}).items():
         req.add_header(k, v)
-    with urllib.request.urlopen(req, timeout=8) as r:
-        raw = r.read().decode() or "null"
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            raw = r.read().decode() or "null"
+    except urllib.error.HTTPError as e:  # keep the database's own words in the message
+        raise RuntimeError(f"{e.code} {e.reason}: {e.read().decode()[:200]}") from None
     return json.loads(raw)
 
 
