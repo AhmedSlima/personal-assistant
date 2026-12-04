@@ -27,8 +27,24 @@ def note(msg):
     print(msg, flush=True)
 
 
-def allowed(number):
-    return number in [n.strip() for n in os.environ.get("OWNER_NUMBERS", "").split(",") if n.strip()]
+def owners():
+    return [n.strip() for n in os.environ.get("OWNER_NUMBERS", "").split(",") if n.strip()]
+
+
+def owner_ids():
+    """WhatsApp sends a business-scoped user id (from_user_id) instead of a phone number,
+    so the owner is matched by that id as well. Replies always go to an owner phone number."""
+    return [i.strip() for i in os.environ.get("OWNER_IDS", "").split(",") if i.strip()]
+
+
+def allowed(ident):
+    return bool(ident) and (ident in owners() or ident in owner_ids())
+
+
+def reply_to(sender):
+    if sender in owners():
+        return sender
+    return owners()[0] if owners() else sender
 
 
 def send(to, text):
@@ -47,7 +63,8 @@ def send(to, text):
     return r
 
 
-def handle(sender, text):
+def handle(sender, text, who=""):
+    note(f"handle reply to ...{sender[-4:]} for ...{str(who)[-6:]}")
     if text.strip() in ("/models", "models"):
         rows = [f"{r['provider']} ({r['tier']}): {'on' if r['enabled'] else 'off'}" for r in router.status()]
         return send(sender, "\n".join(rows))
@@ -119,11 +136,11 @@ async def incoming(request: Request, bg: BackgroundTasks):
                     continue
                 if mtype == "text" and (m.get("text") or {}).get("body"):
                     if allowed(sender):
-                        bg.add_task(handle, sender, m["text"]["body"])
+                        bg.add_task(handle, reply_to(sender), m["text"]["body"], sender)
                     else:
-                        note(f"webhook: sender ...{sender[-4:]} is not an owner number")
+                        note(f"webhook: sender ...{sender[-6:]} is not an owner")
                 elif allowed(sender):
-                    bg.add_task(send, sender, "I can only handle text messages for now.")
+                    bg.add_task(send, reply_to(sender), "I can only handle text messages for now.")
     return {"ok": True}
 
 
