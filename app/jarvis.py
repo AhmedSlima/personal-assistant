@@ -437,7 +437,7 @@ def kortex_candidates():
         CANDIDATES.extend([{"name": "Mostafa", "role": "Backend", "note": "APIs بـ FastAPI واختبارات", "level": 3},
                            {"name": "Hazem", "role": "Frontend", "note": "واجهات نضيفة ومتجاوبة", "level": 2},
                            {"name": "Sherif", "role": "DevOps", "note": "Docker و CI/CD", "level": 3}])
-    hired = {v["name"].strip().lower() for v in STAFF.values()}
+    hired = {v["name"].strip().lower() for v in STAFF.values()} | {MASTER["name"].strip().lower()}
     fresh = [c for c in CANDIDATES if c["name"].strip().lower() not in hired]
     return {"candidates": fresh[:3]}
 
