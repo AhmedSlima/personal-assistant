@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis - voice mastermind with sub-agents</title>
+<meta name="description" content="Talk to a Jarvis-style mastermind that splits the work between sub-agents and shows them working. Free and open source.">
+<style>
+  :root { --bg:#0b1020; --panel:#141a2e; --line:#243050; --text:#e8ecf8; --dim:#8ea0c8;
+          --ok:#3ddc97; --work:#ffc857; --bad:#ff6b6b; --accent:#5b8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.55 system-ui, "Segoe UI", Tahoma, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:18px; margin:0; letter-spacing:.3px; }
+  header .sub { color:var(--dim); font-size:13px; }
+  main { display:grid; grid-template-columns: 1.1fr .9fr; gap:16px; padding:16px; max-width:1100px; margin:0 auto; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .panel h2 { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--dim); margin:0 0 10px; }
+  #log { min-height:220px; max-height:46vh; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+  .msg { padding:10px 12px; border-radius:12px; max-width:92%; white-space:pre-wrap; }
+  .me { align-self:flex-start; background:#1d2b4d; border:1px solid #2b3d68; }
+  .jarvis { align-self:flex-end; background:#17233c; border:1px solid #26365c; }
+  .who { font-size:11px; color:var(--dim); margin-bottom:4px; }
+  .controls { display:flex; gap:8px; margin-top:12px; }
+  input[type=text] { flex:1; padding:12px 14px; border-radius:12px; border:1px solid var(--line);
+                     background:#0e1526; color:var(--text); font-size:16px; }
+  button { padding:12px 16px; border-radius:12px; border:1px solid var(--line); background:#1a2340;
+           color:var(--text); font-size:15px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
+  button:disabled { opacity:.55; cursor:default; }
+  #mic.listening { background:var(--bad); border-color:var(--bad); color:#fff; }
+  #status { margin-top:10px; font-size:13px; color:var(--dim); min-height:18px; }
+  #agents { display:flex; flex-direction:column; gap:10px; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:#101a30; }
+  .card .top { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+  .card .name { font-weight:600; }
+  .card .task { color:var(--dim); font-size:13px; margin-top:6px; }
+  .card .out { margin-top:8px; font-size:14px; color:#cfd8ee; max-height:140px; overflow:auto; white-space:pre-wrap; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; margin-inline-end:6px; background:var(--dim); }
+  .working .dot { background:var(--work); animation:pulse 1s infinite; }
+  .done .dot { background:var(--ok); }
+  .failed .dot { background:var(--bad); }
+  @keyframes pulse { 50% { opacity:.25; } }
+  footer { text-align:center; color:var(--dim); font-size:12px; padding:10px 16px 28px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jarvis</h1>
+  <span class="sub">mastermind + sub-agents &middot; free models only</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Conversation</h2>
+    <div id="log">
+      <div class="msg jarvis"><div class="who">Jarvis</div>اضغط المايك واتكلم، أو اكتب تحت. هقسّم الشغل على مساعدين صغيرين وتشوفهم شغالين.</div>
+    </div>
+    <div class="controls">
+      <button id="mic" title="اضغط واتكلم">🎙️</button>
+      <select id="lang" title="Language" style="padding:12px;border-radius:12px;border:1px solid var(--line);background:#0e1526;color:var(--text)">
+        <option value="ar-EG">عربي</option><option value="en-US">EN</option>
+      </select>
+      <input id="text" type="text" placeholder="اكتب طلبك..." autocomplete="off">
+      <button id="send" class="primary">Send</button>
+    </div>
+    <div id="status"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Workspace</h2>
+    <div id="agents"></div>
+  </section>
+</main>
+
+<footer>Free and open source. <a href="./">Back to the project</a></footer>
+
+<script>
+const API = "https://personal-assistant-6oby.onrender.com";
+const log = document.getElementById("log");
+const agentsBox = document.getElementById("agents");
+const statusEl = document.getElementById("status");
+const micBtn = document.getElementById("mic");
+const sendBtn = document.getElementById("send");
+const textEl = document.getElementById("text");
+
+let session = localStorage.getItem("jarvis_session");
+if (!session) { session = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("jarvis_session", session); }
+
+function bubble(text, who) {
+  const d = document.createElement("div");
+  d.className = "msg " + (who === "you" ? "me" : "jarvis");
+  const w = document.createElement("div"); w.className = "who"; w.textContent = who === "you" ? "You" : "Jarvis";
+  const b = document.createElement("div"); b.textContent = text;
+  d.appendChild(w); d.appendChild(b); log.appendChild(d); log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+function card(name, task) {
+  const d = document.createElement("div");
+  d.className = "card working";
+  d.innerHTML = '<div class="top"><span class="name"></span><span class="state">thinking</span></div>' +
+                '<div class="task"></div><div class="out"></div>';
+  d.querySelector(".name").textContent = name;
+  d.querySelector(".task").textContent = task || "";
+  agentsBox.appendChild(d);
+  return d;
+}
+
+function isArabic(s) { return /[\u0600-\u06ff]/.test(s || ""); }
+
+function speak(text) {
+  if (!("speechSynthesis" in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text.slice(0, 600));
+  u.lang = isArabic(text) ? "ar-EG" : "en-US";
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+function busy(on) {
+  sendBtn.disabled = on; micBtn.disabled = on;
+  statusEl.textContent = on ? "working..." : "";
+}
+
+async function ask(message) {
+  bubble(message, "you");
+  agentsBox.innerHTML = "";
+  busy(true);
+  const master = card("Mastermind", "planning the work");
+  master.querySelector(".state").textContent = "planning";
+  try {
+    const res = await fetch(API + "/jarvis/stream", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({message, session_id: session})
+    });
+    if (res.status === 429) { statusEl.textContent = "Rate limit: 20 requests per hour. Try later."; return; }
+    if (!res.ok || !res.body) { statusEl.textContent = "Service error " + res.status; return; }
+
+    const reader = res.body.getReader(); const dec = new TextDecoder();
+    let buf = "", reply = "";
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      const frames = buf.split("\n\n"); buf = frames.pop();
+      for (const frame of frames) {
+        const ev = /^event: (.+)$/m.exec(frame); const dt = /^data: (.+)$/m.exec(frame);
+        if (!ev || !dt) continue;
+        const data = JSON.parse(dt[1]);
+        if (ev[1] === "plan") {
+          master.querySelector(".state").textContent = data.tasks.length + " subtask(s)";
+          master.querySelector(".task").textContent = data.say || "planned the work";
+          master.className = "card done";
+          data.tasks.forEach(t => card(t.agent, t.task));
+        } else if (ev[1] === "agent_start") {
+          statusEl.textContent = "working: " + data.agent;
+        } else if (ev[1] === "agent_done") {
+          const cards = [...agentsBox.querySelectorAll(".card")];
+          const c = cards.find(x => x.querySelector(".name").textContent === data.agent && x.classList.contains("working"));
+          if (c) {
+            c.className = "card " + (data.status === "done" ? "done" : "failed");
+            c.querySelector(".state").textContent = data.status;
+            c.querySelector(".out").textContent = data.output || "";
+          }
+        } else if (ev[1] === "final") {
+          reply = data.reply || "";
+        }
+      }
+    }
+    if (reply) { bubble(reply, "jarvis"); speak(reply); }
+    else { statusEl.textContent = "No answer came back. Try again."; }
+  } catch (e) {
+    statusEl.textContent = "Network error: " + e.message;
+  } finally { busy(false); }
+}
+
+sendBtn.onclick = () => { const m = textEl.value.trim(); if (m) { textEl.value = ""; ask(m); } };
+textEl.addEventListener("keydown", e => { if (e.key === "Enter") sendBtn.onclick(); });
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) { micBtn.disabled = true; micBtn.title = "Voice input needs Chrome"; }
+else {
+  let rec = null;
+  micBtn.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = document.getElementById("lang").value;
+    rec.interimResults = false; rec.maxAlternatives = 1;
+    micBtn.classList.add("listening"); statusEl.textContent = "listening...";
+    rec.onresult = e => { const said = e.results[0][0].transcript.trim(); if (said) ask(said); };
+    rec.onerror = e => { statusEl.textContent = "Mic error: " + e.error; };
+    rec.onend = () => { micBtn.classList.remove("listening"); rec = null; };
+    rec.start();
+  };
+}
+</script>
+</body>
+</html>
