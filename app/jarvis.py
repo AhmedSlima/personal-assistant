@@ -333,6 +333,18 @@ ROLE_NAMES = ["Software Architect", "Security Engineer", "Backend", "Frontend", 
 CANDIDATES = []   # three suggested hires, generated once per server run
 
 
+@api.get("/kortex/promotions")
+def kortex_promotions():
+    """Who is close to a promotion: three finished tasks per level."""
+    rows = []
+    for k, v in STAFF.items():
+        done = v.get("done", 0)
+        rows.append({"key": k, "name": v["name"], "role": v["role"], "done": done,
+                     "level": _level(done), "to_next": 3 - (done % 3)})
+    rows.sort(key=lambda r: (-r["done"], r["name"]))
+    return {"promotions": rows}
+
+
 @api.get("/kortex/candidates")
 def kortex_candidates():
     """Three candidate profiles the office proposes for the next hire."""
@@ -363,10 +375,15 @@ def kortex_candidates():
     return {"candidates": CANDIDATES[:3]}
 
 
+def _level(done):
+    """Three finished tasks per level. Level 1 is a new hire."""
+    return 1 + done // 3
+
+
 def _state():
     return {
         "master": MASTER,
-        "staff": [dict(v, key=k) for k, v in STAFF.items()],
+        "staff": [dict(v, key=k, level=_level(v.get("done", 0)), done=v.get("done", 0)) for k, v in STAFF.items()],
         "tasks": TASKS[-20:],
     }
 
@@ -403,7 +420,9 @@ def kortex_task(body: TaskIn):
         raise HTTPException(400, "task required")
     t = dict(STAFF[key], agent=key, task=task, tool="", tool_input="")
     out = run_agent(t, task, model, "office")
+    if out["status"] == "done":
+        STAFF[key]["done"] = STAFF[key].get("done", 0) + 1
     TASKS.append({"id": len(TASKS) + 1, "agent": key, "name": STAFF[key]["name"],
                   "task": task, "status": out["status"], "output": out["output"][:600],
-                  "at": time.strftime("%H:%M")})
+                  "at": time.strftime("%H:%M"), "level": _level(STAFF[key].get("done", 0))})
     return {"result": out, "state": _state()}
