@@ -1,4 +1,4 @@
-"""Jarvis: an office of AI staff. A mastermind plans, staff members do the work, tools help.
+"""Kortex: an office of AI staff. A mastermind plans, staff members do the work, tools help.
 
 Free models only: every call goes through the same Router as the WhatsApp assistant, so it
 uses whichever free provider has a key and skips paid tiers unless ALLOW_PAID=1.
@@ -27,11 +27,11 @@ LOCK = threading.Lock()
 
 # The staff. Names are fixed so the office looks the same every time he opens it.
 STAFF = {
-    "research": {"name": "Mira", "role": "Research", "room": "Research Lab", "emoji": "\U0001F50E"},
-    "engineering": {"name": "Kareem", "role": "Engineering", "room": "Engineering Bay", "emoji": "\U0001F6E0\uFE0F"},
-    "review": {"name": "Salma", "role": "Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
+    "research": {"name": "Youssef", "role": "Research", "room": "Research Lab", "emoji": "\U0001F50E"},
+    "engineering": {"name": "Karim", "role": "Engineering", "room": "Engineering Bay", "emoji": "\U0001F6E0\uFE0F"},
+    "review": {"name": "Tarek", "role": "Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
 }
-MASTER = {"name": "Nour", "role": "Mastermind", "room": "Strategy Room", "emoji": "\U0001F9E0"}
+MASTER = {"name": "Omar", "role": "Mastermind", "room": "Strategy Room", "emoji": "\U0001F9E0"}
 
 PLANNER = (
     "You are {master}, the mastermind of a small AI office. The user talks to you by voice, so keep "
