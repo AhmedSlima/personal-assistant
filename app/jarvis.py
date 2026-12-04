@@ -27,7 +27,8 @@ LOCK = threading.Lock()
 
 # The staff. Names are fixed so the office looks the same every time he opens it.
 STAFF = {
-    "architecture": {"name": "Youssef", "role": "Architect", "room": "Architecture Room", "emoji": "\U0001F4D0"},
+    "architect": {"name": "Youssef", "role": "Software Architect", "room": "Architecture Room", "emoji": "\U0001F4D0"},
+    "security": {"name": "Bassem", "role": "Security Engineer", "room": "Security Lab", "emoji": "\U0001F6E1\uFE0F"},
     "backend": {"name": "Karim", "role": "Backend", "room": "Backend Bay", "emoji": "\U0001F6E0\uFE0F"},
     "frontend": {"name": "Ziad", "role": "Frontend", "room": "Frontend Studio", "emoji": "\U0001F3A8"},
     "review": {"name": "Tarek", "role": "QA & Review", "room": "Review Desk", "emoji": "\U0001F9D0"},
@@ -39,8 +40,9 @@ PLANNER = (
     "You are {master}, the CEO of Kortex, a small software company staffed by AI engineers. The user "
     "talks to you by voice, so keep your own words short. Split the request into at most {n} subtasks "
     "and assign each to one staff member: architecture (designs the structure, data model and build "
-    "plan), backend (Python, APIs, data, algorithms), frontend (HTML, CSS, JavaScript, UI), review "
-    "(tests the work, finds bugs and risks), or devops (deployment, hosting, config, CI). "
+    "plan), security (threat model, auth, secrets, input validation, vulnerability review), backend "
+    "(Python, APIs, data, algorithms), frontend (HTML, CSS, JavaScript, UI), review (tests the work, "
+    "finds bugs and gaps), or devops (deployment, hosting, config, CI). "
     "A subtask may use one tool: lookup, which fetches a URL and returns its text (put the URL in tool_input), "
     "or calc, which evaluates arithmetic (put the expression in tool_input). Leave tool empty when not needed. "
     "Reply with JSON only, no prose and no code fences: "
@@ -151,8 +153,8 @@ def make_plan(question, model, session):
         data = _extract_json(res["message"].get("content") or "")
         tasks = []
         for t in (data.get("tasks") or [])[:MAX_AGENTS]:
-            agent = str(t.get("agent") or "architecture").lower().strip()
-            key = agent if agent in STAFF else "architecture"
+            agent = str(t.get("agent") or "architect").lower().strip()
+            key = agent if agent in STAFF else "architect"
             task = str(t.get("task") or "").strip()
             if task:
                 tasks.append({"agent": key, "name": STAFF[key]["name"], "role": STAFF[key]["role"],
@@ -163,9 +165,9 @@ def make_plan(question, model, session):
                 "model": f"{res['provider']}/{res['model']}"}
     except (AllProvidersFailed, ValueError, KeyError, TypeError):
         return {"say": "", "model": "",
-                "tasks": [{"agent": "architecture", "name": STAFF["architecture"]["name"],
-                           "role": STAFF["architecture"]["role"], "room": STAFF["architecture"]["room"],
-                           "emoji": STAFF["architecture"]["emoji"], "task": question,
+                "tasks": [{"agent": "architect", "name": STAFF["architect"]["name"],
+                           "role": STAFF["architect"]["role"], "room": STAFF["architect"]["room"],
+                           "emoji": STAFF["architect"]["emoji"], "task": question,
                            "tool": "", "tool_input": ""}]}
 
 
