@@ -294,22 +294,35 @@ function section(name) {
     return;
   }
   if (name === "run") {
-    detail.innerHTML = '<div class="muted">اكتب كود بايثون قصير وشغّله على السيرفر. حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح.</div>' +
+    detail.innerHTML = '<div class="muted">اختار اللغة، اكتب كود، وشغّله. حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح. اللغات اللي بره السيرفر بتتنفّذ على خدمة Judge0 المجانية، مش على سيرفرنا.</div>' +
+      '<div class="row"><select id="rlang"><option value="python">Python</option></select><span id="rwhere" class="muted"></span></div>' +
       '<textarea id="rcode" rows="7" style="width:100%;margin:8px 0;font-family:ui-monospace,monospace;direction:ltr;text-align:left" placeholder="print(2+2)"></textarea>' +
       '<div class="row"><button id="rgo" class="primary">شغّل الكود</button></div>' +
       '<div id="rout" class="muted" style="margin-top:8px"></div>';
+    fetch(API + "/kortex/langs").then(r => r.json()).then(d => {
+      const sel = document.getElementById("rlang");
+      if (!sel || !d.languages) return;
+      sel.innerHTML = d.languages.map(l => '<option value="' + l.key + '" data-where="' + l.where + '">' +
+        l.label + (l.where === "server" ? "" : " (برّه)") + '</option>').join("");
+      const show = () => {
+        const o = sel.options[sel.selectedIndex];
+        document.getElementById("rwhere").textContent = o && o.dataset.where === "server" ? "بيتنفّذ على السيرفر" : "بيتنفّذ على خدمة خارجية مجانية";
+      };
+      sel.onchange = show; show();
+    }).catch(() => {});
     document.getElementById("rgo").onclick = async () => {
       const code = document.getElementById("rcode").value;
       const out = document.getElementById("rout");
       out.textContent = "بيشتغل...";
       try {
         const r = await fetch(API + "/kortex/run", {method:"POST", headers:{"Content-Type":"application/json"},
-          body: JSON.stringify({code, session_id: session})});
+          body: JSON.stringify({code, language: document.getElementById("rlang").value, session_id: session})});
         const d = await r.json();
         if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
         const esc = t => String(t).replace(/[<>&]/g, c => ({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
+        const where = d.where === "server" ? "on the server" : "on the outside free runner";
         out.innerHTML = "<pre style='white-space:pre-wrap;direction:ltr;text-align:left'>" +
-          (d.ok ? "OK (" + d.seconds + "s)\n" : "STOPPED (" + d.seconds + "s)\n") + esc(d.output || "(no output)") + "</pre>";
+          (d.ok ? "OK " : "STOPPED ") + "(" + d.seconds + "s, " + where + ")\n" + esc(d.output || "(no output)") + "</pre>";
         if (d.download) {
           const a = document.createElement("a");
           a.href = API + d.download.path; a.target = "_blank"; a.rel = "noopener"; a.className = "primary";
@@ -338,7 +351,8 @@ function section(name) {
       "• الذاكرة: آخر 3 تبادلات فقط لكل جلسة.<br>" +
       "• سجل المهام: آخر 20 مهمة، وكل مهمة بتتحفظ في السجل بأول 600 حرف من نتيجتها.<br><br>" +
       "<b>اللي الفريق بيعمله</b>: يكتب كود ونصوص وخطط ومراجعات، ويقرأ صفحة ويب (نص الصفحة، من غير JavaScript)، ويحسب.<br>" +
-      "• <b>تشغيل كود</b> (تاب 🧪 كود): بينفّذ بايثون قصير على السيرفر — حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح، والكود مش شايف أي أسرار.<br>" +
+      "• <b>تشغيل كود</b> (تاب 🧪 كود): Python وJavaScript وBash بيتنفّذوا على السيرفر — حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح.<br>" +
+      "• لغات تانية (C++ وJava وPHP وGo وRust وC#): بتتنفّذ على خدمة Judge0 المجانية برّه سيرفرنا، والكود بيسيب السيرفر في الحالة دي.<br>" +
       "• <b>ملفات للتحميل</b>: كل نتيجة مهمة وكل رد فيه زرار «⬇️ نزّل»، والملفات بتفضل ساعة على السيرفر.<br><br>" +
       "<b>اللي لسه مش شغال</b><br>" +
       "• الرفع على GitHub: مستني التوكن، مش متفعّل.<br>" +
