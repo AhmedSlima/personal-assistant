@@ -13,7 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
@@ -513,11 +513,19 @@ def kortex_langs():
     return {"languages": sandbox.languages()}
 
 
+def _owner_key_ok(given):
+    """The run endpoint is the owner's, not the public's: it needs the key he holds."""
+    want = (os.getenv("OFFICE_KEY") or "").strip()
+    return bool(want) and (given or "").strip() == want
+
+
 @api.post("/kortex/run")
-def kortex_run(body: RunIn):
-    """Run a short Python program with hard limits, then hand back any files it wrote."""
+def kortex_run(body: RunIn, x_office_key: str = Header(default="")):
+    """Run a short program with hard limits, then hand back any files it wrote."""
     if (os.getenv("ALLOW_RUN") or "") != "1":
         raise HTTPException(403, "code execution is switched off on this server")
+    if not _owner_key_ok(x_office_key):
+        raise HTTPException(401, "this needs the owner's key")
     if not _rate_ok(body.session_id or "anon"):
         raise HTTPException(429, "too many requests this hour, try again later")
     try:
