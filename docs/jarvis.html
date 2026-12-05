@@ -314,10 +314,18 @@ function section(name) {
       const code = document.getElementById("rcode").value;
       const out = document.getElementById("rout");
       out.textContent = "بيشتغل...";
+      let key = localStorage.getItem("office_key") || "";
+      if (!key) {
+        key = (prompt("مفتاح التشغيل بتاع صاحب الحساب:") || "").trim();
+        if (!key) { out.textContent = "محتاج المفتاح الأول."; return; }
+        localStorage.setItem("office_key", key);
+      }
       try {
-        const r = await fetch(API + "/kortex/run", {method:"POST", headers:{"Content-Type":"application/json"},
+        const r = await fetch(API + "/kortex/run", {method:"POST",
+          headers:{"Content-Type":"application/json", "X-Office-Key": key},
           body: JSON.stringify({code, language: document.getElementById("rlang").value, session_id: session})});
         const d = await r.json();
+        if (r.status === 401) { localStorage.removeItem("office_key"); out.textContent = "المفتاح غلط أو ناقص."; return; }
         if (!r.ok) { out.textContent = "خطأ: " + (d.detail || r.status); return; }
         const esc = t => String(t).replace(/[<>&]/g, c => ({"<":"&lt;",">":"&gt;","&":"&amp;"}[c]));
         const where = d.where === "server" ? "on the server" : "on the outside free runner";
@@ -351,7 +359,7 @@ function section(name) {
       "• الذاكرة: آخر 3 تبادلات فقط لكل جلسة.<br>" +
       "• سجل المهام: آخر 20 مهمة، وكل مهمة بتتحفظ في السجل بأول 600 حرف من نتيجتها.<br><br>" +
       "<b>اللي الفريق بيعمله</b>: يكتب كود ونصوص وخطط ومراجعات، ويقرأ صفحة ويب (نص الصفحة، من غير JavaScript)، ويحسب.<br>" +
-      "• <b>تشغيل كود</b> (تاب 🧪 كود): Python وJavaScript وBash بيتنفّذوا على السيرفر — حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح.<br>" +
+      "• <b>تشغيل كود</b> (تاب 🧪 كود): محتاج مفتاح التشغيل بتاعك (بيتسأل مرة واحدة وبيتخزن في المتصفح). Python وJavaScript وBash بيتنفّذوا على السيرفر — حد 6 ثواني و256 ميجا، من غير إنترنت ومن غير أي مفاتيح.<br>" +
       "• لغات تانية (C++ وJava وPHP وGo وRust وC#): بتتنفّذ على خدمة Judge0 المجانية برّه سيرفرنا، والكود بيسيب السيرفر في الحالة دي.<br>" +
       "• <b>ملفات للتحميل</b>: كل نتيجة مهمة وكل رد فيه زرار «⬇️ نزّل»، والملفات بتفضل ساعة على السيرفر.<br><br>" +
       "<b>اللي لسه مش شغال</b><br>" +
