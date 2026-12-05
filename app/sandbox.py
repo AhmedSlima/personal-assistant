@@ -39,6 +39,9 @@ LOCAL_LABELS = {"python": "Python", "javascript": "JavaScript", "bash": "Bash"}
 EXTERNAL = [("cpp", "C++", "54"), ("java", "Java", "62"), ("php", "PHP", "68"),
             ("go", "Go", "60"), ("rust", "Rust", "73"), ("csharp", "C#", "51")]
 
+# Every local run goes through this: its own pid, mount and network namespace with a
+# fresh /proc, so a run cannot see the app process, its environment or its mounts.
+ISOLATE = ["unshare", "-rpf", "-n", "--mount-proc", "--"]
 _LOCAL = None
 _EXTERNAL_IDS = None
 _EXTERNAL_AT = -1e9
@@ -87,22 +90,18 @@ for (const mod of ["net", "tls", "dns", "http", "https", "dgram"]) {
 def _limits(light=False):  # runs in the child before exec
     if not light:   # node reserves a huge address space and needs its own threads
         resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-        try:
-            resource.setrlimit(resource.RLIMIT_NPROC, (32, 32))
-        except Exception:
-            pass
     resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT, TIMEOUT + 1))
     resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
     resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_CAP, FILE_CAP))
 
 
 def _unshare_ok():
+    """Can this server put a run in its own namespace? If not, nothing runs locally."""
     if not shutil.which("unshare"):
         return False
     try:
-        p = subprocess.run(["unshare", "-rn", "--", "bash", "-c", "echo ok"],
-                           capture_output=True, timeout=5)
-        return p.returncode == 0
+        p = subprocess.run(ISOLATE + ["bash", "-c", "echo ok"], capture_output=True, timeout=5)
+        return p.returncode == 0 and b"ok" in p.stdout
     except Exception:
         return False
 
@@ -206,11 +205,12 @@ def _run_local(language, code):
         cmd = ["node", "main.js"]
     elif language == "bash":
         open(os.path.join(work, "script.sh"), "w").write(code)
-        cmd = ["unshare", "-rn", "--", "bash", "script.sh"]
+        cmd = ["bash", "script.sh"]
     else:
         shutil.rmtree(work, ignore_errors=True)
         raise ValueError("that language does not run on this server")
 
+    cmd = ISOLATE + cmd
     started = time.time()
     timed_out = False
     try:
@@ -225,6 +225,9 @@ def _run_local(language, code):
         shutil.rmtree(work, ignore_errors=True)
         raise ValueError(f"could not start the runner: {type(e).__name__}") from None
     took = round(time.time() - started, 2)
+    if not timed_out and rc != 0 and "unshare" in (err or "") and "Operation not permitted" in (err or ""):
+        shutil.rmtree(work, ignore_errors=True)
+        raise ValueError("this server cannot isolate a run right now, so it refused to run it")
     files, download = _collect(work, timed_out, took)
     shutil.rmtree(work, ignore_errors=True)
 
