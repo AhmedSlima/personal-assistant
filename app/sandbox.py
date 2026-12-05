@@ -38,10 +38,20 @@ JUDGE0 = "https://ce.judge0.com"
 LOCAL_LABELS = {"python": "Python", "javascript": "JavaScript", "bash": "Bash"}
 EXTERNAL = [("cpp", "C++", "54"), ("java", "Java", "62"), ("php", "PHP", "68"),
             ("go", "Go", "60"), ("rust", "Rust", "73"), ("csharp", "C#", "51")]
+# If this host cannot isolate a local run, Python still works on the outside runner.
+FALLBACK = [("python", "Python", "71")]
 
 # Every local run goes through this: its own pid, mount and network namespace with a
 # fresh /proc, so a run cannot see the app process, its environment or its mounts.
-ISOLATE = ["unshare", "-rpf", "-n", "--mount-proc", "--"]
+# Hosts differ in which flags they allow, so each candidate is proved with a probe
+# before it is used; if none of them works, nothing runs on this server at all.
+ISOLATE = None
+_ISOLATE_TRIED = False
+_CANDIDATES = [
+    ["unshare", "-rpf", "-n", "--propagation", "unchanged", "--mount-proc", "--"],
+    ["unshare", "-rpf", "-n", "--mount-proc", "--"],
+    ["unshare", "-pf", "-n", "--mount-proc", "--"],
+]
 _LOCAL = None
 _EXTERNAL_IDS = None
 _EXTERNAL_AT = -1e9
@@ -95,26 +105,52 @@ def _limits(light=False):  # runs in the child before exec
     resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_CAP, FILE_CAP))
 
 
-def _unshare_ok():
-    """Can this server put a run in its own namespace? If not, nothing runs locally."""
-    if not shutil.which("unshare"):
-        return False
+def _probe(cmd):
+    """Prove this wrapper really hides the app process from the run.
+
+    Inside the wrapper, /proc/1 must be the run's own first process: it has the
+    child's marker and none of the app's own environment names.
+    """
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "KORTEX_PROBE": "child"}
+    parent_only = [k for k in os.environ if k not in env and len(k) > 3]
     try:
-        p = subprocess.run(ISOLATE + ["bash", "-c", "echo ok"], capture_output=True, timeout=5)
-        return p.returncode == 0 and b"ok" in p.stdout
+        p = subprocess.run(cmd + ["sh", "-c", "cat /proc/1/environ 2>/dev/null; echo; echo PROBE-OK"],
+                           capture_output=True, timeout=8, env=env)
     except Exception:
         return False
+    out = p.stdout.decode(errors="replace")
+    if "PROBE-OK" not in out or "KORTEX_PROBE=child" not in out:
+        return False
+    return not any((name + "=") in out for name in parent_only)
+
+
+def isolation():
+    """The wrapper that actually isolates a run on this host, or None if none does."""
+    global ISOLATE, _ISOLATE_TRIED
+    if _ISOLATE_TRIED:
+        return ISOLATE
+    _ISOLATE_TRIED = True
+    if not shutil.which("unshare"):
+        ISOLATE = None
+        return None
+    for cand in _CANDIDATES:
+        if _probe(cand):
+            ISOLATE = cand
+            break
+    return ISOLATE
 
 
 def local_languages():
     """What this server can actually run itself, right now."""
     global _LOCAL
     if _LOCAL is None:
-        found = ["python"]
-        if shutil.which("node"):
-            found.append("javascript")
-        if shutil.which("bash") and _unshare_ok():
-            found.append("bash")
+        found = []
+        if isolation():
+            found.append("python")
+            if shutil.which("node"):
+                found.append("javascript")
+            if shutil.which("bash"):
+                found.append("bash")
         _LOCAL = found
     return _LOCAL
 
@@ -125,11 +161,11 @@ def _external_ids():
     now = time.time()
     if _EXTERNAL_IDS is not None and now - _EXTERNAL_AT < 3600:
         return _EXTERNAL_IDS
-    ids = {key: fid for key, _label, fid in EXTERNAL}
+    ids = {key: fid for key, _label, fid in EXTERNAL + FALLBACK}
     try:
         with urllib.request.urlopen(JUDGE0 + "/languages", timeout=15) as r:
             rows = json.loads(r.read().decode() or "[]")
-        for key, label, _fid in EXTERNAL:
+        for key, label, _fid in EXTERNAL + FALLBACK:
             for row in rows:
                 if str(row.get("name", "")).lower().startswith(label.lower() + " "):
                     ids[key] = str(row["id"])
@@ -144,9 +180,12 @@ def languages():
     """The picker: what runs here, and what runs on the outside free runner."""
     out = [{"key": k, "label": LOCAL_LABELS[k], "where": "server"} for k in local_languages()]
     ids = _external_ids()
+    here = set(local_languages())
     for key, label, _fid in EXTERNAL:
         if key in ids:
             out.append({"key": key, "label": label, "where": "judge0"})
+    if "python" not in here and "python" in ids:
+        out.append({"key": "python", "label": "Python", "where": "judge0"})
     return out
 
 
@@ -210,7 +249,11 @@ def _run_local(language, code):
         shutil.rmtree(work, ignore_errors=True)
         raise ValueError("that language does not run on this server")
 
-    cmd = ISOLATE + cmd
+    wrap = isolation()
+    if not wrap:
+        shutil.rmtree(work, ignore_errors=True)
+        raise ValueError("this server cannot isolate a run right now, so it refused to run it")
+    cmd = wrap + cmd
     started = time.time()
     timed_out = False
     try:
